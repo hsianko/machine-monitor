@@ -444,6 +444,9 @@
     text-decoration:underline;
   }
   .running-toggle:hover{color:var(--text-secondary);}
+  tr.time-err-row td{background:rgba(var(--red-rgb),.14);}
+  td.time-err-cell{color:var(--red); font-weight:700; box-shadow:inset 0 0 0 2px var(--red); border-radius:4px;}
+  .time-err-banner{margin:0 0 8px; padding:8px 12px; border:1px solid var(--red); background:rgba(var(--red-rgb),.10); border-radius:8px; font-size:13px; color:var(--text-primary);}
   #dashboard-modal-body{overflow:visible !important;}
   #dash-machine-tabs{position:sticky; top:var(--topbar-h,60px); z-index:9; background:var(--bg-page); padding:8px 0 6px; margin-bottom:6px; border-bottom:1px solid var(--border);}
   .dt-bar-row{display:flex; align-items:center; gap:8px; margin:5px 0; padding:3px 4px; border-radius:6px; cursor:pointer; border:1px solid transparent;}
@@ -1256,7 +1259,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v24.7</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v24.8</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -3958,6 +3961,26 @@ function displayValue(view, r, k){
   return r[k];
 }
 
+// 檢查「結束時間早於開始時間」這種明顯輸入錯誤，回傳錯誤欄位 key 陣列（沒問題回傳空陣列）
+function timeErrorKeys(view, r){
+  const toMs = (str) => {
+    const p = parseComposite(str);
+    if(!p.year || !p.month || !p.day) return null;
+    const t = normalizeTime(p.time); if(!t) return null;
+    const [h, m] = t.split(':').map(Number);
+    return new Date(+p.year, +p.month - 1, +p.day, h, m).getTime();
+  };
+  if(view === 'log'){
+    const a = toMs(r.startTime), b = toMs(r.actualEnd);
+    return (a !== null && b !== null && b < a) ? ['startTime', 'actualEnd'] : [];
+  }
+  if(view === 'support'){
+    const a = normalizeTime(r['開始時間']), b = normalizeTime(r['結束時間']);
+    return (a && b && b < a) ? ['開始時間', '結束時間'] : [];
+  }
+  return [];
+}
+
 function renderViewer(view, highlightLast, keepDateFilter){
   // 「作業小記」不是表格型的紀錄頁，沒有對應的 VIEW_CONFIG；其他地方（重新讀取資料、日期篩選等）呼叫到這裡時，要留在小記頁，不能往下跑。
   if(view === 'notes'){ if(notesEdit === null) renderNotes(); return; }
@@ -4062,20 +4085,25 @@ function renderViewer(view, highlightLast, keepDateFilter){
     body.innerHTML = '<div class="viewer-empty">目前還沒有資料</div>';
   } else {
     const headHtml = '<tr>' + cfg.headers.map(h => `<th>${h}</th>`).join('') + '<th>操作</th></tr>';
+    let timeErrCount = 0;
     const bodyHtml = currentViewRows.map((r, idx) => {
       const isNew = highlightLast && idx === 0;
       const hasRemark = hasMeaningfulRemark(cfg, r);
       const isDup = dupRowKeys.has(r._row);
+      const errKeys = timeErrorKeys(view, r);
+      if(errKeys.length) timeErrCount++;
       const cells = cfg.keys.map((k, ci) => {
         const val = escapeHtml(cleanDisplayTime(displayValue(view, r, k)));
         const remarkIcon = (hasRemark && ci === 0) ? '<span class="remark-icon">'+ico('pin')+'</span>' : '';
         const dupIcon = (isDup && ci === 0) ? '<span class="dup-icon" title="疑似重複紀錄：機台/客戶/箱數/時間都跟另一筆完全相同">'+ico('warn')+'</span>' : '';
-        return `<td>${dupIcon}${remarkIcon}${val}</td>`;
+        const errCell = errKeys.indexOf(k) >= 0;
+        return `<td${errCell ? ' class="time-err-cell" title="結束時間早於開始時間，請確認並修正"' : ''}>${dupIcon}${remarkIcon}${val}</td>`;
       }).join('');
-      const rowCls = [isNew ? 'new-row' : '', hasRemark ? 'remark-row' : '', isDup ? 'dup-row' : ''].filter(Boolean).join(' ');
+      const rowCls = [isNew ? 'new-row' : '', hasRemark ? 'remark-row' : '', isDup ? 'dup-row' : '', errKeys.length ? 'time-err-row' : ''].filter(Boolean).join(' ');
       return `<tr class="${rowCls}" data-idx="${idx}">${cells}<td><button data-act="edit" data-idx="${idx}">編輯</button> <button data-act="del" data-idx="${idx}">刪除</button></td></tr>`;
     }).join('');
-    body.innerHTML = `<table class="viewer-table"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
+    const errBanner = timeErrCount ? `<div class="time-err-banner">${ico('warn')} 有 ${timeErrCount} 筆紀錄的「結束時間早於開始時間」，已用紅色標示，請按「編輯」修正。</div>` : '';
+    body.innerHTML = errBanner + `<table class="viewer-table"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
   }
   renderRecordsSwitch();
 }
@@ -4560,6 +4588,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v24.8', date:'2026/12/04', d:'紀錄分頁：機台產能記錄與支援紀錄中，「結束時間早於開始時間」（明顯輸入錯誤）的紀錄會整列標紅、時間欄位加紅框，列表上方也會顯示「有 N 筆時間異常」的提醒，按「編輯」修正後就會消失。純前端修改，後端不需要更新'},
   {v:'v24.7', date:'2026/12/01', d:'異常分頁的「客戶標籤尺寸」新增「匯出 CSV」按鈕，一次匯出全部客戶的客戶名稱、客戶代碼、單捲、內盒、外箱、嘜頭（不受搜尋框影響），檔名為「客戶標籤尺寸_日期.csv」，用 Excel 開啟中文不會亂碼。純前端修改，後端不需要更新'},
   {v:'v24.6', date:'2026/11/27', d:'統計區兩項改進：(1) 「全部機台／四個機台」按鈕改為凍結在頂端，往下滑看統計資料時不用再回到最上面切換機台；(2) 停機統計：點機台長條可只看該機台（再點一次回到全部）；原因表改成可用「全部原因／設備異常／非設備／人員」切換，每列顯示分類、次數與累計時間。純前端修改，後端不需要更新'},
   {v:'v24.5', date:'2026/11/27', d:'統計區新增「停機統計」：從產能紀錄備註裡的「時間-時間停機＜原因＞」自動統計各機台停機次數與時間（已扣午休），並依「設備異常／非設備／人員」分類，另列設備異常原因排行與整天無作業天數；數字相加（如 5+5）不計入，沒有時間區間的只計次數。會跟著統計區的日期與機台篩選連動。純前端修改，後端不需要更新'},
