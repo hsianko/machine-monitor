@@ -1262,7 +1262,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.0</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.1</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -1716,17 +1716,6 @@ input, button, select, textarea{font-family:var(--font-ui);}
       <div class="viewer-table-wrap" id="con-items" style="margin-top:14px;"></div>
     </div>
 
-    <div class="section-title" style="margin-top:28px;">自訂欄位</div>
-    <div class="log-panel">
-      <p class="log-hint" style="margin:0 0 10px;">需要多記錄別的資訊（例如供應商、單價）時，可以自己新增欄位，新增後「品項設定」或「盤點登記」就會多出這個欄位。刪除欄位只是不再顯示，過去已經存的資料不會消失。</p>
-      <div id="con-fields-list" class="con-fields-list"></div>
-      <div class="con-field-add">
-        <input type="text" id="con-field-name" maxlength="20" placeholder="欄位名稱，例如：供應商">
-        <select id="con-field-target"><option value="品項設定">加在「品項設定」</option><option value="盤點紀錄">加在「盤點登記」</option></select>
-        <select id="con-field-type"><option value="文字">文字</option><option value="數字">數字</option></select>
-        <button class="date-tab" id="con-field-add-btn" type="button">＋新增欄位</button>
-      </div>
-    </div>
   </div>
 
   <div class="save-hint" id="save-hint">載入中...</div>
@@ -4695,6 +4684,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v26.1', date:'2026/12/18', d:'管理者設定調整：(1) 「改名」按鈕改成「編輯」；(2) 機台異常類型的「編輯」可以同時修改名稱與「需填產地／需填原因／只填料號」；(3) 耗材分頁底下的「自訂欄位」區塊移除（統一到管理者設定管理）。只改網頁，後端不用重新部署'},
   {v:'v26.0', date:'2026/12/18', d:'「管理者設定」新增四個選項管理區（後端 .gs 有異動，需要重新部署）：(1) 支援紀錄選項：工作事項、支援人員可新增、改名、刪除，改名時可勾選「同時更新舊紀錄」；(2) 每日目標箱數：四台機台各自設定，看板上方「今日箱數／目標」與達成率會跟著算；(3) 耗材自訂欄位：新增、改名、刪除，改名前會跳出確認視窗；(4) 機台異常類型：新增、改名（可同步舊紀錄）、刪除，新增時可選要填產地／原因／只填料號，異常表單、快速記錄按鈕、待補明細、統計圖表與匯出都會自動跟著變。上線順序：先部署新後端、再上傳新網頁'},
   {v:'v25.1', date:'2026/12/18', d:'修正頁面往下捲動時，頂端固定列右側會露出下方卡片圓角陰影的不協調畫面：頂端列與統計區的機台按鈕列，底色改為延伸到整個畫面寬度，把兩側遮住。純前端修改，後端不需要更新'},
   {v:'v25.0', date:'2026/12/15', d:'不能跑名單的比對方式改成精準比對：看板機台卡片輸入的客戶名稱，必須和名單裡的客戶名稱完全一致（含英文大小寫）才會跳出提醒；原本是「包含」就提醒（例如名單「和碩」，輸入「和碩-上海」也會提醒），現在要分別登記。純前端修改，後端不需要更新，既有名單資料不受影響'},
@@ -5156,7 +5146,7 @@ function renderAdminSettings(){
     const rows = supportConfig.filter(r => r['類型'] === t.key && r['值']);
     const body = rows.length ? admList(rows.map(r => {
       const n = supportLog.filter(x => x[t.col] === r['值']).length;
-      return `<tr><td>${escapeHtml(r['值'])}</td><td style="width:60px;text-align:right;color:var(--text-muted);">${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-sup-rename="${r._row}">改名</button> <button ${ADM_ROW_BTN} data-adm-sup-del="${r._row}">刪除</button></td></tr>`;
+      return `<tr><td>${escapeHtml(r['值'])}</td><td style="width:60px;text-align:right;color:var(--text-muted);">${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-sup-rename="${r._row}">編輯</button> <button ${ADM_ROW_BTN} data-adm-sup-del="${r._row}">刪除</button></td></tr>`;
     }).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有選項。</div>';
     return admSubtitle(t.label) + body + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-sup-new-${t.key}" maxlength="30" placeholder="輸入新的${t.label}" ${ADM_INPUT}><button class="date-tab active" data-adm-sup-add="${t.key}" type="button">新增</button></div>`;
   }).join('');
@@ -5164,12 +5154,12 @@ function renderAdminSettings(){
   document.getElementById('adm-target-row').innerHTML = MACHINES.map(m => `<div class="admin-field"><label>${m.key}</label><input type="number" min="0" max="9999" step="1" class="adm-target-in" data-m="${m.key}" value="${dailyTargetOf(m.key)}" style="width:80px;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);"></div>`).join('') + '<button class="date-tab active" id="adm-target-save" type="button">儲存</button>';
   updateAdmTargetHint();
   // 3) 耗材自訂欄位
-  document.getElementById('adm-con-body').innerHTML = (consumableFields.length ? admList(consumableFields.map(f => `<tr><td>${escapeHtml(f['欄位名稱'])}</td><td style="width:150px;color:var(--text-muted);">${escapeHtml(f['套用對象'])}・${escapeHtml(f['類型'])}</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-con-rename="${f._row}">改名</button> <button ${ADM_ROW_BTN} data-adm-con-del="${f._row}">刪除</button></td></tr>`).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有自訂欄位。</div>') +
+  document.getElementById('adm-con-body').innerHTML = (consumableFields.length ? admList(consumableFields.map(f => `<tr><td>${escapeHtml(f['欄位名稱'])}</td><td style="width:150px;color:var(--text-muted);">${escapeHtml(f['套用對象'])}・${escapeHtml(f['類型'])}</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-con-rename="${f._row}">編輯</button> <button ${ADM_ROW_BTN} data-adm-con-del="${f._row}">刪除</button></td></tr>`).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有自訂欄位。</div>') +
     `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-con-name" maxlength="20" placeholder="新增自訂欄位名稱" ${ADM_INPUT}><select id="adm-con-target"><option>品項設定</option><option>盤點紀錄</option></select><select id="adm-con-type"><option>文字</option><option>數字</option></select><button class="date-tab active" id="adm-con-add" type="button">新增</button></div>`;
   // 4) 異常類型
   document.getElementById('adm-abn-body').innerHTML = admList(abTypeDefs.map((d, i) => {
     const n = abnormalLog.filter(x => x['異常類型'] === d.name).length;
-    return `<tr><td>${escapeHtml(d.name)}</td><td style="color:var(--text-muted);font-size:12px;">${escapeHtml(abTypeDesc(d))}・${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-abn-rename="${i}">改名</button> <button ${ADM_ROW_BTN} data-adm-abn-del="${i}">刪除</button></td></tr>`;
+    return `<tr><td>${escapeHtml(d.name)}</td><td style="color:var(--text-muted);font-size:12px;">${escapeHtml(abTypeDesc(d))}・${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-abn-rename="${i}">編輯</button> <button ${ADM_ROW_BTN} data-adm-abn-del="${i}">刪除</button></td></tr>`;
   }).join('')) + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-abn-name" maxlength="20" placeholder="新的異常類型名稱" ${ADM_INPUT}><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-o"> 需填產地</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-r"> 需填原因</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-p"> 只填料號</label><button class="date-tab active" id="adm-abn-add" type="button">新增</button></div>`;
 }
 function updateAdmTargetHint(){
@@ -5214,7 +5204,7 @@ document.getElementById('admin-overlay').addEventListener('click', async (e) => 
     const typ = ADM_SUPPORT_TYPES.find(x => x.key === r['類型']) || ADM_SUPPORT_TYPES[0];
     const old = r['值'], n = supportLog.filter(x => x[typ.col] === old).length;
     const res = await admDialog({
-      title: `改名「${escapeHtml(old)}」`,
+      title: `編輯「${escapeHtml(old)}」`,
       bodyHtml: `改名為：<input type="text" id="adm-rn-val" maxlength="30" value="${escapeHtml(old)}" ${ADM_INPUT} style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"><label style="display:block;font-size:13.5px;margin-top:6px;"><input type="checkbox" id="adm-rn-sync" ${n ? 'checked' : 'disabled'}> 同時更新舊的${typ.label}紀錄（共 <b>${n}</b> 筆）</label><div class="admin-hint">不勾選的話，舊紀錄仍顯示「${escapeHtml(old)}」。</div>`,
       okText: '確定改名',
       collect: (b) => {
@@ -5281,7 +5271,7 @@ document.getElementById('admin-overlay').addEventListener('click', async (e) => 
     const sheetName = f['套用對象'] === '品項設定' ? 'ConsumableItems' : 'ConsumableLog';
     const n = (f['套用對象'] === '品項設定' ? consumableItems : consumableLog).length;
     const res = await admDialog({
-      title: `改名「${escapeHtml(old)}」`,
+      title: `編輯「${escapeHtml(old)}」`,
       bodyHtml: `改名為：<input type="text" id="adm-cn-val" maxlength="20" value="${escapeHtml(old)}" style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;">`,
       okText: '下一步',
       collect: (b) => {
@@ -5334,30 +5324,40 @@ document.getElementById('admin-overlay').addEventListener('click', async (e) => 
   if(t.dataset.admAbnRename){
     const i = Number(t.dataset.admAbnRename), d = abTypeDefs[i]; if(!d) return;
     const old = d.name, n = abnormalLog.filter(x => x['異常類型'] === old).length;
+    const isOnlyPart = !!(d.needPartNo && d.hideOrigin);
     const res = await admDialog({
-      title: `改名「${escapeHtml(old)}」`,
-      bodyHtml: `改名為：<input type="text" id="adm-rn-val" maxlength="20" value="${escapeHtml(old)}" style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"><label style="display:block;font-size:13.5px;margin-top:6px;"><input type="checkbox" id="adm-rn-sync" ${n ? 'checked' : 'disabled'}> 同時更新舊的異常紀錄（共 <b>${n}</b> 筆）</label><div class="admin-hint">不勾選的話，舊紀錄仍是「${escapeHtml(old)}」，統計圖表會把它另列成一個類型。</div>`,
-      okText: '確定改名',
+      title: `編輯「${escapeHtml(old)}」`,
+      bodyHtml: `名稱：<input type="text" id="adm-rn-val" maxlength="20" value="${escapeHtml(old)}" style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"><div style="font-size:13px;margin:8px 0 2px;">「待補明細」要檢查的欄位：</div><div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;"><label><input type="checkbox" id="adm-ed-o" ${d.needOrigin && !isOnlyPart ? 'checked' : ''}> 需填產地</label><label><input type="checkbox" id="adm-ed-r" ${d.needReason && !isOnlyPart ? 'checked' : ''}> 需填原因</label><label><input type="checkbox" id="adm-ed-p" ${isOnlyPart ? 'checked' : ''}> 只填料號</label></div><label style="display:block;font-size:13.5px;margin-top:10px;"><input type="checkbox" id="adm-rn-sync" ${n ? 'checked' : 'disabled'}> 名稱有改時，同時更新舊的異常紀錄（共 <b>${n}</b> 筆）</label><div class="admin-hint">欄位規則只影響之後的「待補明細」提醒，不會改動舊紀錄的內容。若名稱有改但不勾同步，統計圖表會把舊紀錄另列成一個類型。</div>`,
+      okText: '儲存',
       collect: (b) => {
         const v = b.querySelector('#adm-rn-val').value.trim();
         if(!v) return {error:'名稱不能空白。'};
-        if(v === old) return {error:'名稱沒有變。'};
-        if(abTypeDefs.some(x => x.name === v) || v === '掃碼異常') return {error:`「${v}」已經有了。`};
-        return {name:v, sync:b.querySelector('#adm-rn-sync').checked};
+        if(v !== old && (abTypeDefs.some(x => x.name === v) || v === '掃碼異常')) return {error:`「${v}」已經有了。`};
+        const onlyPart = b.querySelector('#adm-ed-p').checked;
+        const nd = {name:v};
+        if(onlyPart){ nd.needPartNo = true; nd.hideOrigin = true; }
+        else{
+          if(b.querySelector('#adm-ed-o').checked) nd.needOrigin = true;
+          if(b.querySelector('#adm-ed-r').checked) nd.needReason = true;
+          if(d.optPartNo) nd.optPartNo = true;
+        }
+        if(JSON.stringify(nd) === JSON.stringify(d)) return {error:'內容沒有變。'};
+        return {def:nd, sync:b.querySelector('#adm-rn-sync').checked && v !== old};
       }
     });
     if(!res) return;
-    showSaveBusy('正在改名，請稍候，不要重複按。');
+    const newName = res.def.name, renamed = newName !== old;
+    showSaveBusy('正在儲存，請稍候，不要重複按。');
     let step = 1;
     try{
-      await saveAbn(abTypeDefs.map((x, k) => k === i ? Object.assign({}, x, {name:res.name}) : x));
+      await saveAbn(abTypeDefs.map((x, k) => k === i ? res.def : x));
       step = 2;
       let cnt = 0;
-      if(res.sync && n){ const out = await apiPost({action:'replaceColumnValue', sheet:'MachineAbnormal', column:'異常類型', oldValue:old, newValue:res.name}); cnt = out.count || 0; }
-      await admAfter(res.sync && n ? `已改名，並更新 ${cnt} 筆舊紀錄。` : '已改名。');
+      if(res.sync && n){ const out = await apiPost({action:'replaceColumnValue', sheet:'MachineAbnormal', column:'異常類型', oldValue:old, newValue:newName}); cnt = out.count || 0; }
+      await admAfter(res.sync && n ? `已儲存，並更新 ${cnt} 筆舊紀錄。` : '已儲存。');
     }catch(err){
-      if(step === 2){ try{ await loadState(); renderAdminSettings(); }catch(e2){} hideSaveOverlay(); alert(`類型名稱已經改成「${res.name}」，但舊紀錄沒有更新成功（${err.message || err}）。\n\n可以再把名稱改回「${old}」之後重試。`); }
-      else admFail(err, '改名失敗');
+      if(step === 2){ try{ await loadState(); renderAdminSettings(); }catch(e2){} hideSaveOverlay(); alert(`類型設定已儲存，但舊紀錄沒有更新成功（${err.message || err}）。\n\n可以再把名稱改回「${old}」之後重試。`); }
+      else admFail(err, '儲存失敗');
     }
     return;
   }
@@ -5637,7 +5637,6 @@ function renderConsumables(){
   renderConCount();
   renderConAddForm();
   renderConItems();
-  renderConFields();
 }
 
 function renderConStock(){
@@ -6122,48 +6121,6 @@ document.getElementById('con-items').addEventListener('click', async (e) => {
     ov.classList.add('open');
   });
 })();
-
-// ---- 自訂欄位 ----
-function renderConFields(){
-  const wrap = document.getElementById('con-fields-list');
-  if(!consumableFields.length){ wrap.innerHTML = '<span class="stats-muted">還沒有自訂欄位。</span>'; return; }
-  wrap.innerHTML = consumableFields.map(f => `<span class="con-chip">${escapeHtml(f['欄位名稱'])}<span class="stats-muted">（${escapeHtml(f['套用對象'])}・${escapeHtml(f['類型'])}）</span><button type="button" title="刪除這個欄位" data-con-field-del="${f._row}">✕</button></span>`).join('');
-}
-document.getElementById('con-fields-list').addEventListener('click', async (e) => {
-  const btn = e.target.closest('[data-con-field-del]');
-  if(!btn) return;
-  const row = Number(btn.dataset.conFieldDel);
-  const f = consumableFields.find(x => x._row === row);
-  if(!f) return;
-  if(!confirm(`確定要刪除欄位「${f['欄位名稱']}」嗎？\n\n畫面上不會再顯示這個欄位，但試算表裡已經存的資料不會消失。`)) return;
-  showSaveBusy('正在刪除欄位，請稍候，不要重複按。', '刪除中…');
-  try{
-    await apiPost({action:'removeConsumableField', row});
-    await loadState();
-    renderConsumables();
-    showSaveSuccess('欄位已刪除。', '已刪除');
-  }catch(err){ hideSaveOverlay(); alert('刪除失敗：' + err); }
-});
-document.getElementById('con-field-add-btn').addEventListener('click', async () => {
-  const name = document.getElementById('con-field-name').value.trim();
-  if(!name){ alert('請填寫欄位名稱。'); return; }
-  const btn = document.getElementById('con-field-add-btn');
-  btn.disabled = true; btn.textContent = '新增中…';
-  showSaveBusy('正在新增欄位，請稍候，不要重複按。');
-  try{
-    await apiPost({action:'addConsumableField', name, target: document.getElementById('con-field-target').value, fieldType: document.getElementById('con-field-type').value});
-    document.getElementById('con-field-name').value = '';
-    await loadState();
-    document.getElementById('con-add-form').dataset.built = '';
-    renderConsumables();
-    showSaveSuccess(`已新增欄位：${name}`);
-  }catch(err){
-    hideSaveOverlay();
-    alert('新增失敗：' + err);
-  }finally{
-    btn.disabled = false; btn.textContent = '＋新增欄位';
-  }
-});
 
 (function initConDate(){
   const d = new Date();
