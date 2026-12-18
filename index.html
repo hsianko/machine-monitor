@@ -125,6 +125,9 @@
     top:0;
     background:var(--bg-page);
     z-index:10;
+    /* 把頂端列的底色往左右延伸到整個畫面寬度，避免捲動時卡片的圓角陰影從兩側露出來 */
+    box-shadow:0 0 0 100vmax var(--bg-page);
+    clip-path:inset(0 -100vmax);
   }
   .topbar h1{
     font-family:var(--font-display);
@@ -448,7 +451,7 @@
   td.time-err-cell{color:var(--red); font-weight:700; box-shadow:inset 0 0 0 2px var(--red); border-radius:4px;}
   .time-err-banner{margin:0 0 8px; padding:8px 12px; border:1px solid var(--red); background:rgba(var(--red-rgb),.10); border-radius:8px; font-size:13px; color:var(--text-primary);}
   #dashboard-modal-body{overflow:visible !important;}
-  #dash-machine-tabs{position:sticky; top:var(--topbar-h,60px); z-index:9; background:var(--bg-page); padding:8px 0 6px; margin-bottom:6px; border-bottom:1px solid var(--border);}
+  #dash-machine-tabs{position:sticky; top:var(--topbar-h,60px); z-index:9; background:var(--bg-page); box-shadow:0 0 0 100vmax var(--bg-page); clip-path:inset(0 -100vmax); padding:8px 0 6px; margin-bottom:6px; border-bottom:1px solid var(--border);}
   .dt-bar-row{display:flex; align-items:center; gap:8px; margin:5px 0; padding:3px 4px; border-radius:6px; cursor:pointer; border:1px solid transparent;}
   .dt-bar-row:hover{background:var(--bg-field);}
   .dt-bar-row.active{border-color:var(--text-secondary); background:var(--bg-field);}
@@ -1259,7 +1262,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v25.0</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v25.1</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -4599,6 +4602,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v25.1', date:'2026/12/18', d:'修正頁面往下捲動時，頂端固定列右側會露出下方卡片圓角陰影的不協調畫面：頂端列與統計區的機台按鈕列，底色改為延伸到整個畫面寬度，把兩側遮住。純前端修改，後端不需要更新'},
   {v:'v25.0', date:'2026/12/15', d:'不能跑名單的比對方式改成精準比對：看板機台卡片輸入的客戶名稱，必須和名單裡的客戶名稱完全一致（含英文大小寫）才會跳出提醒；原本是「包含」就提醒（例如名單「和碩」，輸入「和碩-上海」也會提醒），現在要分別登記。純前端修改，後端不需要更新，既有名單資料不受影響'},
   {v:'v24.9', date:'2026/12/04', d:'看板儲存前新增檢查：按「記錄今日進度」或「確定完成」（簡化版新增紀錄也一樣）時，如果結束時間早於開始時間，會跳出提示並擋下不儲存，要先修正時間。跨日夜班（結束日期是隔天）不受影響。純前端修改，後端不需要更新'},
   {v:'v24.8', date:'2026/12/04', d:'紀錄分頁：機台產能記錄與支援紀錄中，「結束時間早於開始時間」（明顯輸入錯誤）的紀錄會整列標紅、時間欄位加紅框，列表上方也會顯示「有 N 筆時間異常」的提醒，按「編輯」修正後就會消失。純前端修改，後端不需要更新'},
