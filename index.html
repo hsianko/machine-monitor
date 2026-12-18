@@ -1262,7 +1262,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v25.1</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.0</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -1371,10 +1371,6 @@ input, button, select, textarea{font-family:var(--font-ui);}
           <label>異常類型</label>
           <select id="ab-type">
             <option value="">請選擇</option>
-            <option value="單捲標貼歪">單捲標貼歪</option>
-            <option value="料盤載台推擠">料盤載台推擠</option>
-            <option value="料盤毀損">料盤毀損</option>
-            <option value="分料盤落料傾斜">分料盤落料傾斜</option>
           </select>
         </div>
         <div class="field">
@@ -1783,6 +1779,30 @@ input, button, select, textarea{font-family:var(--font-ui);}
         <p class="admin-hint">密碼本身是在 Google Apps Script 的「指令碼屬性」裡設定（屬性名稱 ADMIN_PASSWORD），這裡只是讓這台裝置記住它，之後打開網頁就不用再輸入。</p>
       </div>
 
+      <div class="admin-section" id="adm-support">
+        <div class="admin-section-title">支援紀錄選項</div>
+        <div id="adm-support-body"></div>
+        <p class="admin-hint">右側的筆數是「已經用過這個選項的舊紀錄」。改名時可以選擇要不要連舊紀錄一起更新；刪除選項不會動到舊紀錄。</p>
+      </div>
+
+      <div class="admin-section" id="adm-target">
+        <div class="admin-section-title">每日目標箱數</div>
+        <div class="admin-row" id="adm-target-row"></div>
+        <p class="admin-hint" id="adm-target-hint"></p>
+      </div>
+
+      <div class="admin-section" id="adm-con">
+        <div class="admin-section-title">耗材自訂欄位</div>
+        <div id="adm-con-body"></div>
+        <p class="admin-hint">耗材品項本身（品名、規格、安全庫存等）請到「耗材」分頁編輯。欄位改名會連動試算表的標題與全部資料，按「改名」時會先跳出確認視窗。</p>
+      </div>
+
+      <div class="admin-section" id="adm-abn">
+        <div class="admin-section-title">機台異常類型</div>
+        <div id="adm-abn-body"></div>
+        <p class="admin-hint">新增的類型會自動出現在異常分頁的下拉選單、快速記錄按鈕與統計圖表；勾選的欄位決定「待補明細」提醒要檢查什麼。刪除類型後，舊紀錄仍會保留並照常列入統計。</p>
+      </div>
+
       <div class="admin-section">
         <div class="admin-section-title">填報連結產生器</div>
         <div class="admin-row">
@@ -1826,6 +1846,17 @@ input, button, select, textarea{font-family:var(--font-ui);}
         <div class="admin-section-title">已產生的連結 <button class="kbtn" id="admin-key-purge" type="button" style="margin-left:8px;font-weight:400;">清除已過期／已作廢的連結</button></div>
         <div id="admin-key-list"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="adm-dlg-overlay" style="z-index:350;">
+  <div class="version-modal" style="max-width:520px;">
+    <div class="version-modal-head"><span class="vtitle" id="adm-dlg-title"></span></div>
+    <div class="version-modal-body" id="adm-dlg-body"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; padding:0 20px 18px;">
+      <button class="date-tab" id="adm-dlg-cancel" type="button">取消</button>
+      <button class="date-tab active" id="adm-dlg-ok" type="button">確定</button>
     </div>
   </div>
 </div>
@@ -2782,7 +2813,23 @@ function updateCacheBanner(){
 }
 
 // 每台機台一天的目標箱數（固定值，跟實際有沒有缺料、有沒有開工無關，是拿來對照實際跟計畫的落差）。
-const DAILY_TARGET_PER_MACHINE = 120;
+const DAILY_TARGET_DEFAULT = 120;
+let appSettingsRaw = {};
+function applyAppSettings(st){
+  appSettingsRaw = st || {};
+  try{ const t = JSON.parse(st.dailyTargets || '{}'); dailyTargets = (t && typeof t === 'object') ? t : {}; }catch(e){ dailyTargets = {}; }
+  let defs = null;
+  try{ const a = JSON.parse(st.abnormalTypes || 'null'); if(Array.isArray(a) && a.length) defs = a.filter(d => d && typeof d.name === 'string' && d.name); }catch(e){}
+  // 只有類型清單真的有變才重畫，避免每 15 秒自動更新時一直重繪下拉選單
+  const sig = JSON.stringify(defs || AB_TYPE_DEFAULTS);
+  if(sig !== applyAppSettings._sig){ applyAppSettings._sig = sig; applyAbnormalTypeDefs(defs); }
+}
+let dailyTargets = {};   // 各機台每日目標箱數；沒設定的機台用預設值（管理者設定可調整）
+function dailyTargetOf(machineKey){
+  const v = parseFloat(dailyTargets[machineKey]);
+  return v >= 0 ? v : DAILY_TARGET_DEFAULT;
+}
+function dailyTargetTotal(){ return MACHINES.reduce((s, m) => s + dailyTargetOf(m.key), 0); }
 
 // 目前 4 張卡片裡，狀態顯示「進行中」的訂單，依機台順序（大寶→二寶→三寶→四寶）排列。
 // 剩餘時間低於這個門檻（分鐘），畫面上會特別標色提醒該準備下一張訂單了。
@@ -2840,7 +2887,7 @@ function computeOverviewStats(){
     }
   });
 
-  const target = DAILY_TARGET_PER_MACHINE * MACHINES.length;
+  const target = dailyTargetTotal();
   const achieveRate = target > 0 ? (todayBoxes / target * 100) : 0;
 
   // 進行中訂單・還差：看目前卡片上顯示「進行中」的機台有幾台，還差多少箱做完。
@@ -3359,6 +3406,7 @@ async function loadState(){
     if(json.scan){ scanLog = json.scan; }
     if(json.support){ supportLog = json.support; }
     if(json.supportConfig){ supportConfig = json.supportConfig; }
+    if(json.settings && typeof json.settings === 'object'){ applyAppSettings(json.settings); }
     if(json.restrictions){ restrictionsLog = json.restrictions; }
     if(Array.isArray(json.customerLabels)){ customerLabels = json.customerLabels; renderLabelList(); }
     if(Array.isArray(json.workNotes)){
@@ -3733,7 +3781,52 @@ document.getElementById('pending-board').addEventListener('click', (e) => {
 
 // ---------- 紀錄查看選單（可編輯／刪除） ----------
 const MACHINE_OPTS = MACHINES.map(m => m.key);
-const AB_TYPE_OPTS = ['單捲標貼歪','料盤載台推擠','料盤毀損','分料盤落料傾斜'];
+// 機台異常類型：名稱＋各類型要填哪些欄位。管理者設定可以新增、改名、刪除；
+// AB_TYPE_OPTS 一律就地修改（不重新指定），這樣 VIEW_CONFIG 等地方拿到的是同一個陣列。
+const AB_TYPE_DEFAULTS = [
+  {name:'單捲標貼歪'},
+  {name:'料盤載台推擠', needOrigin:true},
+  {name:'料盤毀損', needOrigin:true, needReason:true, optPartNo:true},
+  {name:'分料盤落料傾斜', needPartNo:true, hideOrigin:true}
+];
+let abTypeDefs = AB_TYPE_DEFAULTS.map(d => Object.assign({}, d));
+const AB_TYPE_OPTS = abTypeDefs.map(d => d.name);
+function abDef(name){ return abTypeDefs.find(d => d.name === name) || {name}; }
+function abTypeDesc(d){
+  const need = [];
+  if(d.needOrigin) need.push('產地');
+  if(d.needReason) need.push('原因');
+  if(d.needPartNo) need.push('料號');
+  let t = need.length ? '需填' + need.join('、') : '不需填產地、原因';
+  if(d.optPartNo && !d.needPartNo) t += '（料號選填）';
+  if(d.needPartNo && d.hideOrigin && !d.needOrigin && !d.needReason) t = '只填料號';
+  return t;
+}
+function applyAbnormalTypeDefs(defs){
+  abTypeDefs = (Array.isArray(defs) && defs.length ? defs : AB_TYPE_DEFAULTS).map(d => Object.assign({}, d));
+  AB_TYPE_OPTS.length = 0;
+  abTypeDefs.forEach(d => AB_TYPE_OPTS.push(d.name));
+  const sel = document.getElementById('ab-type');
+  if(sel){
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">請選擇</option>' + AB_TYPE_OPTS.map(t => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+    if(AB_TYPE_OPTS.indexOf(cur) !== -1) sel.value = cur;
+  }
+  if(typeof renderQuickAbnormalGrid === 'function') renderQuickAbnormalGrid();
+}
+// 統計用的類型清單：目前有的類型，再加上舊紀錄裡出現過、但已經被刪除的類型（才不會讓舊資料從圖表消失）
+function abStatTypes(abns){
+  const list = AB_TYPE_OPTS.slice();
+  (abns || []).forEach(r => { const t = r['異常類型']; if(t && list.indexOf(t) === -1) list.push(t); });
+  return list;
+}
+const ABN_COLOR_FIXED = {'單捲標貼歪':'#3b82f6','料盤載台推擠':'#ef4444','料盤毀損':'#22c55e','分料盤落料傾斜':'#f59e0b','掃碼異常':'#a855f7'};
+const ABN_COLOR_EXTRA = ['#0ea5e9','#ec4899','#14b8a6','#84cc16','#f97316','#6366f1','#eab308','#64748b'];
+function abnTypeColor(t){
+  if(ABN_COLOR_FIXED[t]) return ABN_COLOR_FIXED[t];
+  let h = 0; for(let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return ABN_COLOR_EXTRA[h % ABN_COLOR_EXTRA.length];
+}
 const SCAN_POS_OPTS = ['1','2'];
 const SCAN_COUNT_OPTS = Array.from({length:20}, (_,i)=>String(i+1));
 
@@ -4602,6 +4695,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v26.0', date:'2026/12/18', d:'「管理者設定」新增四個選項管理區（後端 .gs 有異動，需要重新部署）：(1) 支援紀錄選項：工作事項、支援人員可新增、改名、刪除，改名時可勾選「同時更新舊紀錄」；(2) 每日目標箱數：四台機台各自設定，看板上方「今日箱數／目標」與達成率會跟著算；(3) 耗材自訂欄位：新增、改名、刪除，改名前會跳出確認視窗；(4) 機台異常類型：新增、改名（可同步舊紀錄）、刪除，新增時可選要填產地／原因／只填料號，異常表單、快速記錄按鈕、待補明細、統計圖表與匯出都會自動跟著變。上線順序：先部署新後端、再上傳新網頁'},
   {v:'v25.1', date:'2026/12/18', d:'修正頁面往下捲動時，頂端固定列右側會露出下方卡片圓角陰影的不協調畫面：頂端列與統計區的機台按鈕列，底色改為延伸到整個畫面寬度，把兩側遮住。純前端修改，後端不需要更新'},
   {v:'v25.0', date:'2026/12/15', d:'不能跑名單的比對方式改成精準比對：看板機台卡片輸入的客戶名稱，必須和名單裡的客戶名稱完全一致（含英文大小寫）才會跳出提醒；原本是「包含」就提醒（例如名單「和碩」，輸入「和碩-上海」也會提醒），現在要分別登記。純前端修改，後端不需要更新，既有名單資料不受影響'},
   {v:'v24.9', date:'2026/12/04', d:'看板儲存前新增檢查：按「記錄今日進度」或「確定完成」（簡化版新增紀錄也一樣）時，如果結束時間早於開始時間，會跳出提示並擋下不儲存，要先修正時間。跨日夜班（結束日期是隔天）不受影響。純前端修改，後端不需要更新'},
@@ -5010,12 +5104,264 @@ function updateAdminLockStatus(){
 
 function openAdminModal(){
   document.getElementById('admin-overlay').classList.add('open');
+  renderAdminSettings();
   updateAdminLockStatus();
   refreshAdminKeyList();
 }
 function closeAdminModal(){
   document.getElementById('admin-overlay').classList.remove('open');
 }
+
+// ---------- 管理者設定：選項管理（支援選項／每日目標／耗材自訂欄位／異常類型）----------
+// 通用的確認／輸入視窗：回傳 Promise。按「確定」會呼叫 collect(根節點)，回傳 false 代表欄位有問題、不關閉視窗；
+// 其他回傳值會當作結果傳回；按「取消」回傳 null。
+function admDialog(opts){
+  return new Promise(resolve => {
+    const ov = document.getElementById('adm-dlg-overlay');
+    const okBtn = document.getElementById('adm-dlg-ok'), cancelBtn = document.getElementById('adm-dlg-cancel');
+    document.getElementById('adm-dlg-title').innerHTML = opts.title;
+    const body = document.getElementById('adm-dlg-body');
+    body.innerHTML = opts.bodyHtml + '<div class="admin-hint" id="adm-dlg-err" style="color:var(--red);display:none;"></div>';
+    okBtn.textContent = opts.okText || '確定';
+    cancelBtn.textContent = opts.cancelText || '取消';
+    okBtn.style.background = opts.danger ? 'var(--red)' : '';
+    okBtn.style.color = opts.danger ? '#fff' : '';
+    ov.classList.add('open');
+    const first = body.querySelector('input[type="text"]'); if(first){ first.focus(); first.select(); }
+    const close = (val) => { ov.classList.remove('open'); okBtn.onclick = cancelBtn.onclick = null; resolve(val); };
+    okBtn.onclick = () => {
+      const v = opts.collect ? opts.collect(body) : true;
+      if(v === false || (v && v.error)){
+        const el = document.getElementById('adm-dlg-err');
+        el.textContent = (v && v.error) || '請檢查輸入內容。'; el.style.display = '';
+        return;
+      }
+      close(v);
+    };
+    cancelBtn.onclick = () => close(null);
+  });
+}
+const ADM_ROW_BTN = 'class="date-tab" style="padding:3px 10px;font-size:12px;"';
+const ADM_INPUT = 'style="flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"';
+function admList(rowsHtml){ return `<table class="viewer-table" style="width:100%;margin:6px 0;"><tbody>${rowsHtml}</tbody></table>`; }
+function admSubtitle(t){ return `<div style="font-size:13px;font-weight:700;margin:10px 0 2px;">${t}</div>`; }
+
+const ADM_SUPPORT_TYPES = [
+  {key:'worktype', label:'工作事項', col:'工作事項'},
+  {key:'person', label:'支援人員', col:'支援人員'}
+];
+function renderAdminSettings(){
+  // 1) 支援選項
+  document.getElementById('adm-support-body').innerHTML = ADM_SUPPORT_TYPES.map(t => {
+    const rows = supportConfig.filter(r => r['類型'] === t.key && r['值']);
+    const body = rows.length ? admList(rows.map(r => {
+      const n = supportLog.filter(x => x[t.col] === r['值']).length;
+      return `<tr><td>${escapeHtml(r['值'])}</td><td style="width:60px;text-align:right;color:var(--text-muted);">${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-sup-rename="${r._row}">改名</button> <button ${ADM_ROW_BTN} data-adm-sup-del="${r._row}">刪除</button></td></tr>`;
+    }).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有選項。</div>';
+    return admSubtitle(t.label) + body + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-sup-new-${t.key}" maxlength="30" placeholder="輸入新的${t.label}" ${ADM_INPUT}><button class="date-tab active" data-adm-sup-add="${t.key}" type="button">新增</button></div>`;
+  }).join('');
+  // 2) 每日目標
+  document.getElementById('adm-target-row').innerHTML = MACHINES.map(m => `<div class="admin-field"><label>${m.key}</label><input type="number" min="0" max="9999" step="1" class="adm-target-in" data-m="${m.key}" value="${dailyTargetOf(m.key)}" style="width:80px;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);"></div>`).join('') + '<button class="date-tab active" id="adm-target-save" type="button">儲存</button>';
+  updateAdmTargetHint();
+  // 3) 耗材自訂欄位
+  document.getElementById('adm-con-body').innerHTML = (consumableFields.length ? admList(consumableFields.map(f => `<tr><td>${escapeHtml(f['欄位名稱'])}</td><td style="width:150px;color:var(--text-muted);">${escapeHtml(f['套用對象'])}・${escapeHtml(f['類型'])}</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-con-rename="${f._row}">改名</button> <button ${ADM_ROW_BTN} data-adm-con-del="${f._row}">刪除</button></td></tr>`).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有自訂欄位。</div>') +
+    `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-con-name" maxlength="20" placeholder="新增自訂欄位名稱" ${ADM_INPUT}><select id="adm-con-target"><option>品項設定</option><option>盤點紀錄</option></select><select id="adm-con-type"><option>文字</option><option>數字</option></select><button class="date-tab active" id="adm-con-add" type="button">新增</button></div>`;
+  // 4) 異常類型
+  document.getElementById('adm-abn-body').innerHTML = admList(abTypeDefs.map((d, i) => {
+    const n = abnormalLog.filter(x => x['異常類型'] === d.name).length;
+    return `<tr><td>${escapeHtml(d.name)}</td><td style="color:var(--text-muted);font-size:12px;">${escapeHtml(abTypeDesc(d))}・${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-abn-rename="${i}">改名</button> <button ${ADM_ROW_BTN} data-adm-abn-del="${i}">刪除</button></td></tr>`;
+  }).join('')) + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-abn-name" maxlength="20" placeholder="新的異常類型名稱" ${ADM_INPUT}><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-o"> 需填產地</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-r"> 需填原因</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-p"> 只填料號</label><button class="date-tab active" id="adm-abn-add" type="button">新增</button></div>`;
+}
+function updateAdmTargetHint(){
+  let sum = 0; document.querySelectorAll('.adm-target-in').forEach(i => { sum += parseFloat(i.value) || 0; });
+  document.getElementById('adm-target-hint').innerHTML = `目前合計：<b>${sum} 箱／天</b>（看板上方的「今日箱數／目標」與「達成率」會用這個數字計算）。`;
+}
+// 做完一個動作後的共同收尾：重新讀資料、重畫這一區
+async function admAfter(msg){
+  await loadState();
+  renderAdminSettings();
+  if(typeof renderConsumables === 'function') renderConsumables();
+  render();
+  showSaveSuccess(msg);
+}
+function admFail(err, prefix){ hideSaveOverlay(); alert((prefix || '儲存失敗') + '：' + (err && err.message || err)); }
+
+document.getElementById('adm-target-row').addEventListener('input', (e) => { if(e.target.classList.contains('adm-target-in')) updateAdmTargetHint(); });
+document.getElementById('admin-overlay').addEventListener('click', async (e) => {
+  const t = e.target.closest('button'); if(!t) return;
+
+  // ----- 支援選項 -----
+  if(t.dataset.admSupAdd){
+    const key = t.dataset.admSupAdd, typ = ADM_SUPPORT_TYPES.find(x => x.key === key);
+    const input = document.getElementById('adm-sup-new-' + key), v = input.value.trim();
+    if(!v){ alert('請先輸入名稱。'); return; }
+    if(supportConfig.some(r => r['類型'] === key && r['值'] === v)){ alert(`「${v}」已經有了。`); return; }
+    showSaveBusy('正在新增，請稍候，不要重複按。');
+    try{ await apiPost({action:'appendSupportConfig', data:{'類型':key, '值':v}}); await admAfter(`已新增${typ.label}：${v}`); }
+    catch(err){ admFail(err, '新增失敗'); }
+    return;
+  }
+  if(t.dataset.admSupDel){
+    const row = Number(t.dataset.admSupDel), r = supportConfig.find(x => x._row === row); if(!r) return;
+    if(!confirm(`確定要刪除「${r['值']}」嗎？\n\n已經用過這個選項的舊紀錄不會被刪除，只是下拉選單不再有這個選項。`)) return;
+    showSaveBusy('正在刪除，請稍候，不要重複按。', '刪除中…');
+    try{ await apiPost({action:'deleteRow', sheet:'SupportConfig', row}); await admAfter('已刪除選項。'); }
+    catch(err){ admFail(err, '刪除失敗'); }
+    return;
+  }
+  if(t.dataset.admSupRename){
+    const row = Number(t.dataset.admSupRename), r = supportConfig.find(x => x._row === row); if(!r) return;
+    const typ = ADM_SUPPORT_TYPES.find(x => x.key === r['類型']) || ADM_SUPPORT_TYPES[0];
+    const old = r['值'], n = supportLog.filter(x => x[typ.col] === old).length;
+    const res = await admDialog({
+      title: `改名「${escapeHtml(old)}」`,
+      bodyHtml: `改名為：<input type="text" id="adm-rn-val" maxlength="30" value="${escapeHtml(old)}" ${ADM_INPUT} style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"><label style="display:block;font-size:13.5px;margin-top:6px;"><input type="checkbox" id="adm-rn-sync" ${n ? 'checked' : 'disabled'}> 同時更新舊的${typ.label}紀錄（共 <b>${n}</b> 筆）</label><div class="admin-hint">不勾選的話，舊紀錄仍顯示「${escapeHtml(old)}」。</div>`,
+      okText: '確定改名',
+      collect: (b) => {
+        const v = b.querySelector('#adm-rn-val').value.trim();
+        if(!v) return {error:'名稱不能空白。'};
+        if(v === old) return {error:'名稱沒有變。'};
+        if(supportConfig.some(x => x['類型'] === r['類型'] && x['值'] === v)) return {error:`「${v}」已經有了。`};
+        return {name:v, sync:b.querySelector('#adm-rn-sync').checked};
+      }
+    });
+    if(!res) return;
+    showSaveBusy('正在改名，請稍候，不要重複按。');
+    let step = 1;
+    try{
+      await apiPost({action:'updateRow', sheet:'SupportConfig', row, data:{'值':res.name}});
+      step = 2;
+      let cnt = 0;
+      if(res.sync && n){ const out = await apiPost({action:'replaceColumnValue', sheet:'SupportRecords', column:typ.col, oldValue:old, newValue:res.name}); cnt = out.count || 0; }
+      await admAfter(res.sync && n ? `已改名，並更新 ${cnt} 筆舊紀錄。` : '已改名。');
+    }catch(err){
+      if(step === 2){ try{ await loadState(); renderAdminSettings(); }catch(e2){} hideSaveOverlay(); alert(`選項名稱已經改成「${res.name}」，但舊紀錄沒有更新成功（${err.message || err}）。\n\n可以再把名稱改回「${old}」之後重試。`); }
+      else admFail(err, '改名失敗');
+    }
+    return;
+  }
+
+  // ----- 每日目標 -----
+  if(t.id === 'adm-target-save'){
+    const obj = {};
+    for(const i of document.querySelectorAll('.adm-target-in')){
+      const v = i.value.trim();
+      if(v === '' || isNaN(Number(v)) || Number(v) < 0 || Number(v) > 9999){ alert(`${i.dataset.m}的目標箱數要填 0～9999 的數字。`); return; }
+      obj[i.dataset.m] = Math.round(Number(v));
+    }
+    showSaveBusy('正在儲存目標箱數，請稍候，不要重複按。');
+    try{ await apiPost({action:'setSetting', key:'dailyTargets', value:JSON.stringify(obj)}); await admAfter('已儲存每日目標箱數。'); }
+    catch(err){ admFail(err); }
+    return;
+  }
+
+  // ----- 耗材自訂欄位 -----
+  if(t.id === 'adm-con-add'){
+    const name = document.getElementById('adm-con-name').value.trim();
+    if(!name){ alert('請填寫欄位名稱。'); return; }
+    showSaveBusy('正在新增欄位，請稍候，不要重複按。');
+    try{
+      await apiPost({action:'addConsumableField', name, target:document.getElementById('adm-con-target').value, fieldType:document.getElementById('adm-con-type').value});
+      const f = document.getElementById('con-add-form'); if(f) f.dataset.built = '';
+      await admAfter(`已新增欄位：${name}`);
+    }catch(err){ admFail(err, '新增失敗'); }
+    return;
+  }
+  if(t.dataset.admConDel){
+    const row = Number(t.dataset.admConDel), f = consumableFields.find(x => x._row === row); if(!f) return;
+    if(!confirm(`確定要刪除欄位「${f['欄位名稱']}」嗎？\n\n畫面上不會再顯示這個欄位，但試算表裡已經存的資料不會消失。`)) return;
+    showSaveBusy('正在刪除欄位，請稍候，不要重複按。', '刪除中…');
+    try{ await apiPost({action:'removeConsumableField', row}); const ff = document.getElementById('con-add-form'); if(ff) ff.dataset.built = ''; await admAfter('欄位已刪除。'); }
+    catch(err){ admFail(err, '刪除失敗'); }
+    return;
+  }
+  if(t.dataset.admConRename){
+    const row = Number(t.dataset.admConRename), f = consumableFields.find(x => x._row === row); if(!f) return;
+    const old = f['欄位名稱'];
+    const sheetName = f['套用對象'] === '品項設定' ? 'ConsumableItems' : 'ConsumableLog';
+    const n = (f['套用對象'] === '品項設定' ? consumableItems : consumableLog).length;
+    const res = await admDialog({
+      title: `改名「${escapeHtml(old)}」`,
+      bodyHtml: `改名為：<input type="text" id="adm-cn-val" maxlength="20" value="${escapeHtml(old)}" style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;">`,
+      okText: '下一步',
+      collect: (b) => {
+        const v = b.querySelector('#adm-cn-val').value.trim();
+        if(!v) return {error:'名稱不能空白。'};
+        if(v === old) return {error:'名稱沒有變。'};
+        if(consumableFields.some(x => x['欄位名稱'] === v && x['套用對象'] === f['套用對象'])) return {error:`「${v}」已經有這個欄位了。`};
+        return {name:v};
+      }
+    });
+    if(!res) return;
+    const ok = await admDialog({
+      title: '⚠ 確定要幫自訂欄位改名嗎？',
+      bodyHtml: `把「<b>${escapeHtml(old)}</b>」改名為「<b>${escapeHtml(res.name)}</b>」<ul style="margin:8px 0 0 18px;padding:0;font-size:13.5px;line-height:1.7;"><li>會同時修改 Google 試算表 <b>${sheetName}</b> 的欄位標題，既有 <b>${n}</b> 筆資料會一起沿用，不會遺失。</li><li>改名後，還沒更新網頁的人（舊版）會讀不到這個欄位。</li><li>如果新名稱和現有欄位重複，系統會擋下來。</li></ul><div style="margin-top:8px;color:var(--red);font-size:13px;">建議在沒有人正在填寫時再改。</div>`,
+      okText: '我了解，確定改名', cancelText: '先不要', danger: true
+    });
+    if(!ok) return;
+    showSaveBusy('正在改名，請稍候，不要重複按。');
+    try{ await apiPost({action:'renameConsumableField', row, newName:res.name}); const ff = document.getElementById('con-add-form'); if(ff) ff.dataset.built = ''; await admAfter('欄位已改名。'); }
+    catch(err){ admFail(err, '改名失敗'); }
+    return;
+  }
+
+  // ----- 機台異常類型 -----
+  const saveAbn = async (defs) => apiPost({action:'setSetting', key:'abnormalTypes', value:JSON.stringify(defs)});
+  if(t.id === 'adm-abn-add'){
+    const name = document.getElementById('adm-abn-name').value.trim();
+    if(!name){ alert('請填寫異常類型名稱。'); return; }
+    if(abTypeDefs.some(d => d.name === name) || name === '掃碼異常'){ alert(`「${name}」已經有了。`); return; }
+    const onlyPart = document.getElementById('adm-abn-p').checked;
+    const nd = {name};
+    if(document.getElementById('adm-abn-o').checked && !onlyPart) nd.needOrigin = true;
+    if(document.getElementById('adm-abn-r').checked && !onlyPart) nd.needReason = true;
+    if(onlyPart){ nd.needPartNo = true; nd.hideOrigin = true; }
+    showSaveBusy('正在新增異常類型，請稍候，不要重複按。');
+    try{ await saveAbn(abTypeDefs.concat([nd])); await admAfter(`已新增異常類型：${name}`); }
+    catch(err){ admFail(err, '新增失敗'); }
+    return;
+  }
+  if(t.dataset.admAbnDel){
+    const i = Number(t.dataset.admAbnDel), d = abTypeDefs[i]; if(!d) return;
+    if(abTypeDefs.length <= 1){ alert('至少要留一個異常類型。'); return; }
+    const n = abnormalLog.filter(x => x['異常類型'] === d.name).length;
+    if(!confirm(`確定要刪除異常類型「${d.name}」嗎？\n\n之後異常分頁的下拉選單與快速記錄按鈕不會再有它。${n ? `已經記錄的 ${n} 筆舊資料會保留，統計圖表仍會列出這個類型。` : ''}`)) return;
+    showSaveBusy('正在刪除，請稍候，不要重複按。', '刪除中…');
+    try{ await saveAbn(abTypeDefs.filter((_, k) => k !== i)); await admAfter('已刪除異常類型。'); }
+    catch(err){ admFail(err, '刪除失敗'); }
+    return;
+  }
+  if(t.dataset.admAbnRename){
+    const i = Number(t.dataset.admAbnRename), d = abTypeDefs[i]; if(!d) return;
+    const old = d.name, n = abnormalLog.filter(x => x['異常類型'] === old).length;
+    const res = await admDialog({
+      title: `改名「${escapeHtml(old)}」`,
+      bodyHtml: `改名為：<input type="text" id="adm-rn-val" maxlength="20" value="${escapeHtml(old)}" style="width:100%;margin:6px 0;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"><label style="display:block;font-size:13.5px;margin-top:6px;"><input type="checkbox" id="adm-rn-sync" ${n ? 'checked' : 'disabled'}> 同時更新舊的異常紀錄（共 <b>${n}</b> 筆）</label><div class="admin-hint">不勾選的話，舊紀錄仍是「${escapeHtml(old)}」，統計圖表會把它另列成一個類型。</div>`,
+      okText: '確定改名',
+      collect: (b) => {
+        const v = b.querySelector('#adm-rn-val').value.trim();
+        if(!v) return {error:'名稱不能空白。'};
+        if(v === old) return {error:'名稱沒有變。'};
+        if(abTypeDefs.some(x => x.name === v) || v === '掃碼異常') return {error:`「${v}」已經有了。`};
+        return {name:v, sync:b.querySelector('#adm-rn-sync').checked};
+      }
+    });
+    if(!res) return;
+    showSaveBusy('正在改名，請稍候，不要重複按。');
+    let step = 1;
+    try{
+      await saveAbn(abTypeDefs.map((x, k) => k === i ? Object.assign({}, x, {name:res.name}) : x));
+      step = 2;
+      let cnt = 0;
+      if(res.sync && n){ const out = await apiPost({action:'replaceColumnValue', sheet:'MachineAbnormal', column:'異常類型', oldValue:old, newValue:res.name}); cnt = out.count || 0; }
+      await admAfter(res.sync && n ? `已改名，並更新 ${cnt} 筆舊紀錄。` : '已改名。');
+    }catch(err){
+      if(step === 2){ try{ await loadState(); renderAdminSettings(); }catch(e2){} hideSaveOverlay(); alert(`類型名稱已經改成「${res.name}」，但舊紀錄沒有更新成功（${err.message || err}）。\n\n可以再把名稱改回「${old}」之後重試。`); }
+      else admFail(err, '改名失敗');
+    }
+    return;
+  }
+});
 
 function initAdminGenerator(){
   const curYear = new Date().getFullYear();
@@ -5877,14 +6223,15 @@ document.getElementById('sc-day').innerHTML = dayOptionsHtml('');
 // 選「分料盤落料傾斜」時，不需要料盤產地，改顯示「料號」欄位；
 // 「料盤毀損」也可以順便填料號（選填，不是必要），所以這兩種類型都會顯示料號欄位。
 document.getElementById('ab-type').addEventListener('change', (e) => {
-  const isDamage = e.target.value === '料盤毀損';
-  const isTilt = e.target.value === '分料盤落料傾斜';
-  const showPartNo = isDamage || isTilt;
+  const d = abDef(e.target.value);
+  const isDamage = !!d.needReason;                 // 要填「原因」
+  const isTilt = !!d.hideOrigin;                   // 不用填料盤產地
+  const showPartNo = !!(d.needPartNo || d.optPartNo);
   document.getElementById('ab-reason-wrap').style.display = isDamage ? '' : 'none';
   document.getElementById('ab-reason-other-wrap').style.display = 'none';
   document.getElementById('ab-origin-wrap').style.display = isTilt ? 'none' : '';
   document.getElementById('ab-partno-wrap').style.display = showPartNo ? '' : 'none';
-  document.getElementById('ab-partno-label').textContent = isDamage ? '料號（選填）' : '料號';
+  document.getElementById('ab-partno-label').textContent = (d.optPartNo && !d.needPartNo) ? '料號（選填）' : '料號';
   if(!isDamage){
     document.getElementById('ab-reason').value = '';
     document.getElementById('ab-reason-other').value = '';
@@ -5911,8 +6258,9 @@ document.getElementById('ab-submit').addEventListener('click', async () => {
   const origin = document.getElementById('ab-origin').value.trim();
   const reasonSel = document.getElementById('ab-reason').value;
   const reasonOther = document.getElementById('ab-reason-other').value.trim();
-  const reason = type === '料盤毀損' ? (reasonSel === '其他' ? reasonOther : reasonSel) : '';
-  const partNo = (type === '分料盤落料傾斜' || type === '料盤毀損') ? document.getElementById('ab-partno').value.trim() : '';
+  const tdef = abDef(type);
+  const reason = tdef.needReason ? (reasonSel === '其他' ? reasonOther : reasonSel) : '';
+  const partNo = (tdef.needPartNo || tdef.optPartNo) ? document.getElementById('ab-partno').value.trim() : '';
   const hint = document.getElementById('ab-hint');
   if(!year || !month || !day || !machine || !type){
     hint.textContent = '請把發生日期、機台、異常類型都選完再送出。';
@@ -5926,7 +6274,7 @@ document.getElementById('ab-submit').addEventListener('click', async () => {
       '機台': machine,
       '異常類型': type,
       '異常次數': count,
-      '料盤產地': type === '分料盤落料傾斜' ? '' : origin,
+      '料盤產地': tdef.hideOrigin ? '' : origin,
       '原因': reason,
       '料號': partNo
     };
@@ -6069,7 +6417,7 @@ document.getElementById('quick-abn-grid').addEventListener('click', (e) => {
   const scanBtn = e.target.closest('[data-quick-scan]');
   if(scanBtn){ quickAddScan(scanBtn.dataset.quickScan, scanBtn); return; }
 });
-renderQuickAbnormalGrid();
+applyAbnormalTypeDefs(AB_TYPE_DEFAULTS);   // 填入「異常類型」下拉選單與快速記錄按鈕（讀到管理者設定後會再更新一次）
 
 // 待補明細：機台異常一定要有「料盤產地」，選「料盤毀損」時還要有「原因」；
 // 掃碼異常一定要有 Scan位置、LOT、產地。缺了任一項，就算「待補」。
@@ -6080,9 +6428,10 @@ renderQuickAbnormalGrid();
 function getAbnormalMissingFields(r){
   const missing = [];
   const type = r['異常類型'];
-  const needOrigin = (type === '料盤載台推擠' || type === '料盤毀損');
-  const needReason = (type === '料盤毀損');
-  const needPartNo = (type === '分料盤落料傾斜');
+  const d = abDef(type);
+  const needOrigin = !!d.needOrigin;
+  const needReason = !!d.needReason;
+  const needPartNo = !!d.needPartNo;
   if(needOrigin && !r['料盤產地']) missing.push('產地');
   if(needReason && !r['原因']) missing.push('原因');
   if(needPartNo && !r['料號']) missing.push('料號');
@@ -6994,7 +7343,7 @@ function computeDailyAchievementTrend(logs){
   const allDates = new Set();
   MACHINES.forEach(m => Object.keys(byMachine[m.key]).forEach(d => allDates.add(d)));
   const dates = Array.from(allDates).sort();
-  const target = DAILY_TARGET_PER_MACHINE * MACHINES.length;
+  const target = dailyTargetTotal();
   const rates = dates.map(d => {
     let total = 0;
     MACHINES.forEach(m => {
@@ -7026,7 +7375,8 @@ function findUptimeGaps(uptimeTrend){
 // 異常統計：依機台整理出機台異常/掃碼異常次數、依類型分布、排名與等級
 function computeAbnormalStats(abns, scans, logs){
   const byMachine = {};
-  MACHINES.forEach(m => { byMachine[m.key] = {abnCount:0, scanCount:0, byType:{}}; AB_TYPE_OPTS.forEach(t=>byMachine[m.key].byType[t]=0); });
+  const abTypes = abStatTypes(abns);
+  MACHINES.forEach(m => { byMachine[m.key] = {abnCount:0, scanCount:0, byType:{}}; abTypes.forEach(t=>byMachine[m.key].byType[t]=0); });
 
   abns.forEach(r => {
     const c = parseFloat(r['異常次數'])||1;
@@ -7053,7 +7403,7 @@ function computeAbnormalStats(abns, scans, logs){
     const boxes = boxesByMachine[m.key]||0;
     const rate = boxes>0 ? +((total/boxes)*100).toFixed(2) : null;
     const byTypeAll = Object.assign({}, info.byType, {'掃碼異常': info.scanCount});
-    return {machine:m.key, abnCount:info.abnCount, scanCount:info.scanCount, total, byType:info.byType, byTypeAll, boxes, rate};
+    return {machine:m.key, abnCount:info.abnCount, scanCount:info.scanCount, total, byType:info.byType, byTypeAll, boxes, rate, types:abTypes};
   });
 
   const totalAll = perMachine.reduce((s,p)=>s+p.total,0);
@@ -7093,8 +7443,8 @@ function buildAbnormalInsight(abnStats){
   return sentences.join('<br>');
 }
 
-const ABN_TYPE_COLORS = {'單捲標貼歪':'#3b82f6','料盤載台推擠':'#ef4444','料盤毀損':'#22c55e','分料盤落料傾斜':'#f59e0b','掃碼異常':'#a855f7'};
-const ABN_ALL_CATEGORIES = ['單捲標貼歪','料盤載台推擠','料盤毀損','分料盤落料傾斜','掃碼異常'];
+const abnTypesOf = (stats) => stats.perMachine[0].types;
+const abnAllCategories = (stats) => stats.perMachine[0].types.concat(['掃碼異常']);
 
 function renderDashboard(){
   const {logs, abns, scans} = getDashRecords();
@@ -7169,10 +7519,7 @@ function renderDashboard(){
       <div class="dc-name">${p.machine}</div>
       <div class="dc-total">${p.total}</div>
       <div class="dc-total-label">累計異常次數</div>
-      <div class="dc-sub"><span>單捲標貼歪</span><span>${p.byType['單捲標貼歪']}</span></div>
-      <div class="dc-sub"><span>料盤載台推擠</span><span>${p.byType['料盤載台推擠']}</span></div>
-      <div class="dc-sub"><span>料盤毀損</span><span>${p.byType['料盤毀損']}</span></div>
-      <div class="dc-sub"><span>分料盤落料傾斜</span><span>${p.byType['分料盤落料傾斜']}</span></div>
+      ${p.types.map(t => `<div class="dc-sub"><span>${escapeHtml(t)}</span><span>${p.byType[t]}</span></div>`).join('')}
       <div class="dc-sub"><span>掃碼異常</span><span>${p.scanCount}</span></div>
     </div>
   `).join('');
@@ -7182,7 +7529,7 @@ function renderDashboard(){
     type:'bar',
     data:{
       labels: abnStats.perMachine.map(p=>p.machine),
-      datasets: ABN_ALL_CATEGORIES.map(t => ({ label:t, data: abnStats.perMachine.map(p=>p.byTypeAll[t]), backgroundColor: ABN_TYPE_COLORS[t] }))
+      datasets: abnAllCategories(abnStats).map(t => ({ label:t, data: abnStats.perMachine.map(p=>p.byTypeAll[t]), backgroundColor: abnTypeColor(t) }))
     },
     options:{
       indexAxis:'y', responsive:true, maintainAspectRatio:false,
@@ -7191,8 +7538,8 @@ function renderDashboard(){
     }
   });
 
-  document.getElementById('dash-abn-rank').innerHTML = `<table><tr><th>排名</th><th>機台</th><th>單捲標貼歪</th><th>料盤載台推擠</th><th>料盤毀損</th><th>分料盤落料傾斜</th><th>掃碼異常</th><th>合計</th><th>等級</th></tr>` +
-    abnStats.ranked.map((p,i) => `<tr><td>${i+1}</td><td>${p.machine}</td><td>${p.byType['單捲標貼歪']}</td><td>${p.byType['料盤載台推擠']}</td><td>${p.byType['料盤毀損']}</td><td>${p.byType['分料盤落料傾斜']}</td><td>${p.scanCount}</td><td>${p.total}</td><td><span class="level ${p.levelCls}">${p.level}</span></td></tr>`).join('') +
+  document.getElementById('dash-abn-rank').innerHTML = `<table><tr><th>排名</th><th>機台</th>${abnTypesOf(abnStats).map(t => `<th>${escapeHtml(t)}</th>`).join('')}<th>掃碼異常</th><th>合計</th><th>等級</th></tr>` +
+    abnStats.ranked.map((p,i) => `<tr><td>${i+1}</td><td>${p.machine}</td>${p.types.map(t => `<td>${p.byType[t]}</td>`).join('')}<td>${p.scanCount}</td><td>${p.total}</td><td><span class="level ${p.levelCls}">${p.level}</span></td></tr>`).join('') +
     `</table>`;
 
   document.getElementById('dash-abn-insight').innerHTML = ico('warn') + '觀察重點：<br>' + buildAbnormalInsight(abnStats);
@@ -7390,13 +7737,13 @@ function buildDashReportHtmlInner(){
 
   const imgAbnType = renderChartForExport({
     type:'bar',
-    data:{ labels: abnStats.perMachine.map(p=>p.machine), datasets: ABN_ALL_CATEGORIES.map(t => ({ label:t, data: abnStats.perMachine.map(p=>p.byTypeAll[t]), backgroundColor: ABN_TYPE_COLORS[t] })) },
+    data:{ labels: abnStats.perMachine.map(p=>p.machine), datasets: abnAllCategories(abnStats).map(t => ({ label:t, data: abnStats.perMachine.map(p=>p.byTypeAll[t]), backgroundColor: abnTypeColor(t) })) },
     options:{ indexAxis:'y', plugins:{legend:{display:true, position:'top'}}, scales:{ x:{ stacked:true, beginAtZero:true }, y:{ stacked:true } } }
   }, W, H);
 
   const uptimeRows = uptimeStats.map(s => `<tr><td>${s.machine}</td><td>${s.pct}%</td><td>${s.perfPct}%</td><td>${s.avgMinPerBox!==null ? s.avgMinPerBox : '—'}</td><td>${s.workedHours}</td><td>${s.availableHours}</td><td>${s.totalBoxes}</td><td>${s.activeDays}</td></tr>`).join('');
-  const cardRows = abnStats.perMachine.map(p => `<tr><td>${p.machine}</td><td>${p.total}</td><td>${p.byType['單捲標貼歪']}</td><td>${p.byType['料盤載台推擠']}</td><td>${p.byType['料盤毀損']}</td><td>${p.byType['分料盤落料傾斜']}</td><td>${p.scanCount}</td></tr>`).join('');
-  const rankRows = abnStats.ranked.map((p,i) => `<tr><td>${i+1}</td><td>${p.machine}</td><td>${p.byType['單捲標貼歪']}</td><td>${p.byType['料盤載台推擠']}</td><td>${p.byType['料盤毀損']}</td><td>${p.byType['分料盤落料傾斜']}</td><td>${p.scanCount}</td><td>${p.total}</td><td>${p.level}</td></tr>`).join('');
+  const cardRows = abnStats.perMachine.map(p => `<tr><td>${p.machine}</td><td>${p.total}</td>${p.types.map(t => `<td>${p.byType[t]}</td>`).join('')}<td>${p.scanCount}</td></tr>`).join('');
+  const rankRows = abnStats.ranked.map((p,i) => `<tr><td>${i+1}</td><td>${p.machine}</td>${p.types.map(t => `<td>${p.byType[t]}</td>`).join('')}<td>${p.scanCount}</td><td>${p.total}</td><td>${p.level}</td></tr>`).join('');
   const insightHtml = buildAbnormalInsight(abnStats);
   const uptimeGapEntries = Object.entries(findUptimeGaps(uptimeTrend));
   const gapNoteHtml = uptimeGapEntries.length
@@ -7450,7 +7797,7 @@ function buildDashReportHtmlInner(){
     `, true)}
 
     ${block('異常統計 — 總覽', `
-      <table class="data-table"><tr><th>機台</th><th>累計異常次數</th><th>單捲標貼歪</th><th>料盤載台推擠</th><th>料盤毀損</th><th>分料盤落料傾斜</th><th>掃碼異常</th></tr>${cardRows}</table>
+      <table class="data-table"><tr><th>機台</th><th>累計異常次數</th>${abnTypesOf(abnStats).map(t => `<th>${escapeHtml(t)}</th>`).join('')}<th>掃碼異常</th></tr>${cardRows}</table>
     `, true)}
 
     ${block('機台異常類型分布（依機台）', `
@@ -7458,7 +7805,7 @@ function buildDashReportHtmlInner(){
     `, true)}
 
     ${block('異常次數排行', `
-      <table class="data-table"><tr><th>排名</th><th>機台</th><th>單捲標貼歪</th><th>料盤載台推擠</th><th>料盤毀損</th><th>分料盤落料傾斜</th><th>掃碼異常</th><th>合計</th><th>等級</th></tr>${rankRows}</table>
+      <table class="data-table"><tr><th>排名</th><th>機台</th>${abnTypesOf(abnStats).map(t => `<th>${escapeHtml(t)}</th>`).join('')}<th>掃碼異常</th><th>合計</th><th>等級</th></tr>${rankRows}</table>
       <div class="insight">${ico('warn')}觀察重點：<br>${insightHtml}</div>
     `)}
   </body></html>`;
@@ -7482,15 +7829,15 @@ function exportDashboardExcel(){
   XLSX.utils.book_append_sheet(wb, wsUptime, '稼動率');
 
   const wsAbn = buildStyledSheet(title, subtitle,
-    ['排名', '機台', '單捲標貼歪', '料盤載台推擠', '料盤毀損', '分料盤落料傾斜', '掃碼異常', '合計', '等級'],
-    abnStats.ranked.map((p,i) => [i+1, p.machine, p.byType['單捲標貼歪'], p.byType['料盤載台推擠'], p.byType['料盤毀損'], p.byType['分料盤落料傾斜'], p.scanCount, p.total, p.level]),
-    { levelCol:8 }
+    ['排名', '機台', ...abnTypesOf(abnStats), '掃碼異常', '合計', '等級'],
+    abnStats.ranked.map((p,i) => [i+1, p.machine, ...p.types.map(t => p.byType[t]), p.scanCount, p.total, p.level]),
+    { levelCol:3 + abnTypesOf(abnStats).length }
   );
   XLSX.utils.book_append_sheet(wb, wsAbn, '異常次數排行');
 
   const wsType = buildStyledSheet(title, subtitle,
-    ['機台', ...AB_TYPE_OPTS],
-    abnStats.perMachine.map(p => [p.machine, ...AB_TYPE_OPTS.map(t => p.byType[t])]),
+    ['機台', ...abnTypesOf(abnStats)],
+    abnStats.perMachine.map(p => [p.machine, ...p.types.map(t => p.byType[t])]),
     {}
   );
   XLSX.utils.book_append_sheet(wb, wsType, '異常類型分布');
