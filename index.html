@@ -626,6 +626,15 @@
     background:var(--bg-field); border:1px solid var(--border-strong); color:var(--text-primary);
     font-family:var(--font-mono); font-size:12.5px; padding:7px 10px; border-radius:6px; min-width:180px;
   }
+  /* 管理者設定的清單：窄螢幕改成可換行的列，避免整個視窗被撐寬、左右晃動 */
+  #admin-overlay .version-modal-body{overflow-x:hidden;}
+  .adm-tbl, .adm-tbl tbody{display:block; width:100%;}
+  .adm-tbl tr{display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:6px 0; border-bottom:1px solid var(--border);}
+  .adm-tbl td{display:block; white-space:normal !important; width:auto !important; padding:0 !important; border:none !important; min-width:0;}
+  .adm-tbl td:first-child{flex:1 1 130px; word-break:break-all;}
+  .adm-tbl td:nth-child(2){flex:1 1 130px; overflow-wrap:anywhere;}
+  .adm-tbl td:last-child{flex:none; text-align:right !important; white-space:nowrap !important;}
+  #admin-overlay .admin-row select{max-width:100%;}
   .admin-hint{font-size:11px; color:var(--text-muted); line-height:1.6; margin:8px 0 0;}
   .admin-lock-status{font-size:12px; margin-bottom:10px; line-height:1.6;}
   .admin-lock-status.ok{color:var(--status-run);}
@@ -1262,7 +1271,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.1</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.2</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -4684,6 +4693,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v26.2', date:'2026/12/18', d:'修正手機版「管理者設定」：清單改成可換行的列，不會再把視窗撐寬、左右晃動；新增欄位的輸入框加寬。只改網頁'},
   {v:'v26.1', date:'2026/12/18', d:'管理者設定調整：(1) 「改名」按鈕改成「編輯」；(2) 機台異常類型的「編輯」可以同時修改名稱與「需填產地／需填原因／只填料號」；(3) 耗材分頁底下的「自訂欄位」區塊移除（統一到管理者設定管理）。只改網頁，後端不用重新部署'},
   {v:'v26.0', date:'2026/12/18', d:'「管理者設定」新增四個選項管理區（後端 .gs 有異動，需要重新部署）：(1) 支援紀錄選項：工作事項、支援人員可新增、改名、刪除，改名時可勾選「同時更新舊紀錄」；(2) 每日目標箱數：四台機台各自設定，看板上方「今日箱數／目標」與達成率會跟著算；(3) 耗材自訂欄位：新增、改名、刪除，改名前會跳出確認視窗；(4) 機台異常類型：新增、改名（可同步舊紀錄）、刪除，新增時可選要填產地／原因／只填料號，異常表單、快速記錄按鈕、待補明細、統計圖表與匯出都會自動跟著變。上線順序：先部署新後端、再上傳新網頁'},
   {v:'v25.1', date:'2026/12/18', d:'修正頁面往下捲動時，頂端固定列右側會露出下方卡片圓角陰影的不協調畫面：頂端列與統計區的機台按鈕列，底色改為延伸到整個畫面寬度，把兩側遮住。純前端修改，後端不需要更新'},
@@ -5132,8 +5142,8 @@ function admDialog(opts){
   });
 }
 const ADM_ROW_BTN = 'class="date-tab" style="padding:3px 10px;font-size:12px;"';
-const ADM_INPUT = 'style="flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"';
-function admList(rowsHtml){ return `<table class="viewer-table" style="width:100%;margin:6px 0;"><tbody>${rowsHtml}</tbody></table>`; }
+const ADM_INPUT = 'style="flex:1 1 180px;min-width:150px;padding:6px 8px;border:1px solid var(--border-strong);border-radius:6px;background:var(--bg-field);color:var(--text-primary);font-family:inherit;"';
+function admList(rowsHtml){ return `<table class="viewer-table adm-tbl" style="width:100%;margin:6px 0;"><tbody>${rowsHtml}</tbody></table>`; }
 function admSubtitle(t){ return `<div style="font-size:13px;font-weight:700;margin:10px 0 2px;">${t}</div>`; }
 
 const ADM_SUPPORT_TYPES = [
@@ -5155,12 +5165,12 @@ function renderAdminSettings(){
   updateAdmTargetHint();
   // 3) 耗材自訂欄位
   document.getElementById('adm-con-body').innerHTML = (consumableFields.length ? admList(consumableFields.map(f => `<tr><td>${escapeHtml(f['欄位名稱'])}</td><td style="width:150px;color:var(--text-muted);">${escapeHtml(f['套用對象'])}・${escapeHtml(f['類型'])}</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-con-rename="${f._row}">編輯</button> <button ${ADM_ROW_BTN} data-adm-con-del="${f._row}">刪除</button></td></tr>`).join('')) : '<div class="stats-muted" style="margin:6px 0;">還沒有自訂欄位。</div>') +
-    `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-con-name" maxlength="20" placeholder="新增自訂欄位名稱" ${ADM_INPUT}><select id="adm-con-target"><option>品項設定</option><option>盤點紀錄</option></select><select id="adm-con-type"><option>文字</option><option>數字</option></select><button class="date-tab active" id="adm-con-add" type="button">新增</button></div>`;
+    `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-con-name" maxlength="20" placeholder="新增自訂欄位名稱" ${ADM_INPUT.replace('flex:1 1 180px','flex:1 1 100%')}><select id="adm-con-target"><option>品項設定</option><option>盤點紀錄</option></select><select id="adm-con-type"><option>文字</option><option>數字</option></select><button class="date-tab active" id="adm-con-add" type="button">新增</button></div>`;
   // 4) 異常類型
   document.getElementById('adm-abn-body').innerHTML = admList(abTypeDefs.map((d, i) => {
     const n = abnormalLog.filter(x => x['異常類型'] === d.name).length;
     return `<tr><td>${escapeHtml(d.name)}</td><td style="color:var(--text-muted);font-size:12px;">${escapeHtml(abTypeDesc(d))}・${n} 筆</td><td style="width:140px;text-align:right;white-space:nowrap;"><button ${ADM_ROW_BTN} data-adm-abn-rename="${i}">編輯</button> <button ${ADM_ROW_BTN} data-adm-abn-del="${i}">刪除</button></td></tr>`;
-  }).join('')) + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-abn-name" maxlength="20" placeholder="新的異常類型名稱" ${ADM_INPUT}><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-o"> 需填產地</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-r"> 需填原因</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-p"> 只填料號</label><button class="date-tab active" id="adm-abn-add" type="button">新增</button></div>`;
+  }).join('')) + `<div class="admin-row" style="margin-top:6px;align-items:center;"><input type="text" id="adm-abn-name" maxlength="20" placeholder="新的異常類型名稱" ${ADM_INPUT.replace('flex:1 1 180px','flex:1 1 100%')}><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-o"> 需填產地</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-r"> 需填原因</label><label style="font-size:12.5px;"><input type="checkbox" id="adm-abn-p"> 只填料號</label><button class="date-tab active" id="adm-abn-add" type="button">新增</button></div>`;
 }
 function updateAdmTargetHint(){
   let sum = 0; document.querySelectorAll('.adm-target-in').forEach(i => { sum += parseFloat(i.value) || 0; });
