@@ -448,6 +448,11 @@
   }
   .running-toggle:hover{color:var(--text-secondary);}
   tr.time-err-row td{background:rgba(var(--red-rgb),.14);}
+  td.sus-cell{box-shadow:inset 0 0 0 2px var(--red); border-radius:4px; outline:0; background-image:repeating-linear-gradient(135deg, rgba(var(--red-rgb),.16) 0 6px, transparent 6px 12px);}
+  .sus-banner{margin:0 0 8px; padding:8px 12px; border:1px dashed var(--red); background:rgba(var(--red-rgb),.06); border-radius:8px; font-size:13px; color:var(--text-primary);}
+  tr.pend-row td{background:rgba(var(--amber-rgb),.12);}
+  td.pend-cell{color:var(--amber); font-weight:700; box-shadow:inset 0 0 0 2px var(--amber); border-radius:4px; background:rgba(var(--amber-rgb),.22) !important;}
+  .pend-banner{margin:0 0 8px; padding:8px 12px; border:1px solid var(--amber); background:rgba(var(--amber-rgb),.12); border-radius:8px; font-size:13px; color:var(--text-primary);}
   td.time-err-cell{color:var(--red); font-weight:700; box-shadow:inset 0 0 0 2px var(--red); border-radius:4px;}
   .time-err-banner{margin:0 0 8px; padding:8px 12px; border:1px solid var(--red); background:rgba(var(--red-rgb),.10); border-radius:8px; font-size:13px; color:var(--text-primary);}
   #dashboard-modal-body{overflow:visible !important;}
@@ -1271,7 +1276,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.2</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.4</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -2684,6 +2689,7 @@ function render(){
       if(!confirm(`確定「${dd.customer}」全部做完了嗎？\n\n${progressLine}\n\n按「確定」會把這張訂單加入產能記錄，並清空這張卡片。\n如果只是今天先收工、明天還要接著做，請按「取消」，改按「記錄今日進度」。`)){
         return;
       }
+      if(confirmLogSanity({machine:m.key, customer:dd.customer, totalBoxes:dd.totalBoxes, currentBox:dd.currentBox, dayBoxes:computeDailyDelta(m.key, dd.customer, dd.totalBoxes, parseFloat(dd.currentBox) || 0, dd.jobId), startTime:dd.startTime, actualEnd:dd.actualEnd})) return;
       savingLock[m.key] = true;
       const doneBtn = card.querySelector('[data-done]');
       const dailyBtn = card.querySelector('[data-daily]');
@@ -2743,6 +2749,7 @@ function render(){
       if(missingDaily.length){ alertMissingFields(missingDaily); return; }
       if(alertIfEndBeforeStart(dd.startTime, dd.actualEnd)) return;
       if(!API_URL){ alert('尚未設定 API 網址，請先點右上角「設定 API 網址」。'); return; }
+      if(confirmLogSanity({machine:m.key, customer:dd.customer, totalBoxes:dd.totalBoxes, currentBox:dd.currentBox, dayBoxes:computeDailyDelta(m.key, dd.customer, dd.totalBoxes, parseFloat(dd.currentBox) || 0, dd.jobId), startTime:dd.startTime, actualEnd:dd.actualEnd})) return;
       savingLock[m.key] = true;
       const doneBtn = card.querySelector('[data-done]');
       const dailyBtn = card.querySelector('[data-daily]');
@@ -3253,6 +3260,70 @@ function missingRecordFields(machineKey){
   if(!sp.time) missing.push('開始時間');
   if(!ep.time) missing.push('結束時間');
   return missing;
+}
+
+// ---------- 產能紀錄的「資料合理性」檢查 ----------
+// level 'hard'：明顯不合理（儲存前會跳出提醒，可選擇仍然儲存）；level 'soft'：只是可疑（只在記錄分頁標示）。
+function sanityMs(str){
+  const p = parseComposite(str);
+  if(!p.year || !p.month || !p.day) return null;
+  const t = normalizeTime(p.time); if(!t) return null;
+  const [h, m] = t.split(':').map(Number);
+  return new Date(+p.year, +p.month - 1, +p.day, h, m).getTime();
+}
+function sanityIsNoop(r){ return String(r.customer || '').indexOf('（無作業）') === 0; }
+// 先把整份歷史整理好（每台機台的作業區間、平均速度），逐筆檢查時才不用每次重算
+function buildSanityCtx(){
+  const byMachine = {}, rates = {};
+  completedLog.forEach(r => {
+    if(sanityIsNoop(r)) return;
+    const a = sanityMs(r.startTime), b = sanityMs(r.actualEnd);
+    if(a === null || b === null || b < a) return;
+    (byMachine[r.machine] = byMachine[r.machine] || []).push({row:r._row, a, b, customer:r.customer, jobId:r.jobId});
+    const hrs = (b - a) / 3600000, day = parseFloat(r.dayBoxes);
+    if(hrs >= 0.5 && hrs <= 12 && day > 0) (rates[r.machine] = rates[r.machine] || []).push(day / hrs);
+  });
+  const median = {};
+  Object.keys(rates).forEach(k => {
+    const arr = rates[k].sort((x, y) => x - y);
+    if(arr.length >= 8) median[k] = arr[Math.floor(arr.length / 2)];
+  });
+  return {byMachine, median};
+}
+function logSanityIssues(rec, ctx){
+  const out = [];
+  if(sanityIsNoop(rec)) return out;
+  const total = parseFloat(rec.totalBoxes), cur = parseFloat(rec.currentBox), day = parseFloat(rec.dayBoxes);
+  if(total > 0 && cur > total) out.push({key:'currentBox', level:'hard', msg:`完成箱數（${cur}）比總箱數（${total}）還多`});
+  if(!isNaN(cur) && day > cur) out.push({key:'dayBoxes', level:'hard', msg:`當日箱數（${day}）比完成箱數（${cur}）還多`});
+  const a = sanityMs(rec.startTime), b = sanityMs(rec.actualEnd);
+  if(a !== null && b !== null && b >= a){
+    const hrs = (b - a) / 3600000;
+    if(hrs > 12) out.push({key:'startTime', level:'hard', key2:'actualEnd', msg:`作業時間長達 ${hrs.toFixed(1)} 小時（超過 12 小時）`});
+    else if(hrs < 1/6 && day >= 20) out.push({key:'startTime', level:'hard', key2:'actualEnd', msg:`只有 ${Math.round(hrs*60)} 分鐘卻做了 ${day} 箱`});
+    const list = (ctx.byMachine[rec.machine] || []);
+    const hit = list.find(x => x.row !== rec._row && !(x.a === a && x.b === b) && a < x.b - 60000 && x.a < b - 60000);
+    if(hit) out.push({key:'startTime', level:'hard', key2:'actualEnd', msg:`和同一台機台另一筆「${hit.customer}」的作業時間重疊`});
+    const med = ctx.median[rec.machine];
+    if(med && hrs >= 0.25 && day > 0){
+      const expect = med * hrs;
+      if(day > expect * 2.5 + 5) out.push({key:'dayBoxes', level:'soft', msg:`當日箱數 ${day} 箱，比這台機台平常這段時間的量（約 ${Math.round(expect)} 箱）多很多`});
+    }
+  }
+  if(a !== null){
+    const ref = rec.loggedAt ? new Date(rec.loggedAt).getTime() : Date.now();
+    if(!isNaN(ref)){
+      if(a > ref + 24*3600000) out.push({key:'startTime', level:'hard', msg:'開始日期比今天還晚'});
+      else if(a < ref - 10*86400000) out.push({key:'startTime', level:'soft', msg:'開始日期和紀錄日期差了 10 天以上，請確認年月日'});
+    }
+  }
+  return out;
+}
+// 儲存前提醒：有「明顯不合理」的地方就跳出確認；回傳 true 代表使用者要回去修改
+function confirmLogSanity(rec){
+  const hard = logSanityIssues(rec, buildSanityCtx()).filter(i => i.level === 'hard');
+  if(!hard.length) return false;
+  return !confirm('這筆資料有幾個地方請再確認：\n\n・' + hard.map(i => i.msg).join('\n・') + '\n\n按「確定」＝照這樣儲存\n按「取消」＝回去修改');
 }
 // 結束時間早於開始時間 → 提示並擋下（跨日夜班因為結束日期是隔天，不會被擋）
 function alertIfEndBeforeStart(startTime, endTime){
@@ -4066,6 +4137,15 @@ function displayValue(view, r, k){
 }
 
 // 檢查「結束時間早於開始時間」這種明顯輸入錯誤，回傳錯誤欄位 key 陣列（沒問題回傳空陣列）
+// 異常／掃碼異常紀錄：回傳還沒補的欄位 key（規則與異常分頁的「待補明細」相同）
+function pendingKeys(view, r){
+  if(view === 'abnormal'){
+    const map = {'產地':'料盤產地', '原因':'原因', '料號':'料號'};
+    return getAbnormalMissingFields(r).map(n => map[n]).filter(Boolean);
+  }
+  if(view === 'scan') return ['Scan位置','LOT','產地'].filter(k => !r[k]);
+  return [];
+}
 function timeErrorKeys(view, r){
   const toMs = (str) => {
     const p = parseComposite(str);
@@ -4189,25 +4269,36 @@ function renderViewer(view, highlightLast, keepDateFilter){
     body.innerHTML = '<div class="viewer-empty">目前還沒有資料</div>';
   } else {
     const headHtml = '<tr>' + cfg.headers.map(h => `<th>${h}</th>`).join('') + '<th>操作</th></tr>';
-    let timeErrCount = 0;
+    let timeErrCount = 0, pendCount = 0, susCount = 0;
+    const sanityCtx = view === 'log' ? buildSanityCtx() : null;
     const bodyHtml = currentViewRows.map((r, idx) => {
       const isNew = highlightLast && idx === 0;
       const hasRemark = hasMeaningfulRemark(cfg, r);
       const isDup = dupRowKeys.has(r._row);
       const errKeys = timeErrorKeys(view, r);
       if(errKeys.length) timeErrCount++;
+      const susIssues = sanityCtx ? logSanityIssues(r, sanityCtx) : [];
+      const susMap = {};
+      susIssues.forEach(i => { [i.key, i.key2].forEach(k => { if(k) (susMap[k] = susMap[k] || []).push(i.msg); }); });
+      if(susIssues.length) susCount++;
+      const pendKeys = pendingKeys(view, r);
+      if(pendKeys.length) pendCount++;
       const cells = cfg.keys.map((k, ci) => {
         const val = escapeHtml(cleanDisplayTime(displayValue(view, r, k)));
         const remarkIcon = (hasRemark && ci === 0) ? '<span class="remark-icon">'+ico('pin')+'</span>' : '';
         const dupIcon = (isDup && ci === 0) ? '<span class="dup-icon" title="疑似重複紀錄：機台/客戶/箱數/時間都跟另一筆完全相同">'+ico('warn')+'</span>' : '';
         const errCell = errKeys.indexOf(k) >= 0;
+        if(pendKeys.indexOf(k) >= 0) return `<td class="pend-cell" title="這個欄位還沒補，請按「編輯」補上">${dupIcon}${remarkIcon}待補</td>`;
+        if(!errCell && susMap[k]) return `<td class="sus-cell" title="${escapeHtml('請確認：' + susMap[k].join('；'))}">${dupIcon}${remarkIcon}${val}</td>`;
         return `<td${errCell ? ' class="time-err-cell" title="結束時間早於開始時間，請確認並修正"' : ''}>${dupIcon}${remarkIcon}${val}</td>`;
       }).join('');
-      const rowCls = [isNew ? 'new-row' : '', hasRemark ? 'remark-row' : '', isDup ? 'dup-row' : '', errKeys.length ? 'time-err-row' : ''].filter(Boolean).join(' ');
+      const rowCls = [isNew ? 'new-row' : '', hasRemark ? 'remark-row' : '', isDup ? 'dup-row' : '', errKeys.length ? 'time-err-row' : '', pendKeys.length ? 'pend-row' : ''].filter(Boolean).join(' ');
       return `<tr class="${rowCls}" data-idx="${idx}">${cells}<td><button data-act="edit" data-idx="${idx}">編輯</button> <button data-act="del" data-idx="${idx}">刪除</button></td></tr>`;
     }).join('');
     const errBanner = timeErrCount ? `<div class="time-err-banner">${ico('warn')} 有 ${timeErrCount} 筆紀錄的「結束時間早於開始時間」，已用紅色標示，請按「編輯」修正。</div>` : '';
-    body.innerHTML = errBanner + `<table class="viewer-table"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
+    const susBanner = susCount ? `<div class="sus-banner">${ico('warn')} 有 ${susCount} 筆紀錄的數字看起來可疑（紅色虛線框，滑鼠停在框上會說明原因，手機請按「編輯」確認），例如箱數對不上、時間重疊、作業時間太長。如果資料沒錯，可以不用理會。</div>` : '';
+    const pendBanner = pendCount ? `<div class="pend-banner">${ico('warn')} 有 ${pendCount} 筆紀錄還有欄位沒補（標示「待補」的黃色格子），請按「編輯」補上。</div>` : '';
+    body.innerHTML = errBanner + susBanner + pendBanner + `<table class="viewer-table"><thead>${headHtml}</thead><tbody>${bodyHtml}</tbody></table>`;
   }
   renderRecordsSwitch();
 }
@@ -4302,6 +4393,7 @@ async function handleSaveEdit(view, idx){
   const autoErr = applyAutoFields(view, newValues);
   if(autoErr){ alert(autoErr); return; }
   if(!API_URL){ alert('尚未設定 API 網址，無法儲存修改。'); return; }
+  if(view === 'log' && confirmLogSanity(Object.assign({}, newValues, {_row:r._row, loggedAt:r.loggedAt}))) return;
 
   // 補明細存檔前的提醒：如果照這筆的異常類型，應該要有的欄位還是空的，先跳出提醒，
   // 不是直接擋下來不給存——「取消」可以回去繼續填，「確定」則是先這樣存起來，之後還是能再回來補。
@@ -4436,6 +4528,7 @@ async function handleSimpleSave(i){
   const total = parseFloat(nv.totalBoxes), cur = parseFloat(nv.currentBox);
   if(total > 0 && !isNaN(cur)) nv.pct = Math.max(0, Math.min(100, Math.round(cur/total*100)));
   if(!API_URL){ alert('尚未設定 API 網址，無法儲存修改。'); return; }
+  if(confirmLogSanity(Object.assign({}, nv, {_row:r._row, loggedAt:r.loggedAt}))) return;
   simpleSaving = true;
   showSaveBusy('正在儲存修改，請稍候，不要重複按。');
   try{
@@ -4693,6 +4786,8 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v26.4', date:'2026/12/28', d:'產能紀錄加上「資料合理性」提醒：(1) 儲存前（記錄今日進度、確定完成、記錄分頁編輯、簡化版編輯）如果完成箱數大於總箱數、當日箱數大於完成箱數、作業時間超過 12 小時、時間太短卻做很多箱、和同機台另一筆時間重疊、開始日期比今天還晚，會跳出確認視窗，可選擇「仍然儲存」；(2) 記錄分頁會用紅色斜線框標出可疑紀錄（含箱數遠超過該機台平常速度、日期和紀錄日期差 10 天以上），並在上方顯示筆數。只改網頁'},
+  {v:'v26.3', date:'2026/12/28', d:'記錄分頁的「機台異常記錄」「機台掃碼異常記錄」會標出還沒補的欄位：漏填的格子顯示黃色「待補」，整列加淡黃底，表格上方顯示「有 N 筆紀錄還有欄位沒補」。規則與異常分頁的「待補明細」相同（含管理者設定裡改過的異常類型規則）。只改網頁'},
   {v:'v26.2', date:'2026/12/18', d:'修正手機版「管理者設定」：清單改成可換行的列，不會再把視窗撐寬、左右晃動；新增欄位的輸入框加寬。只改網頁'},
   {v:'v26.1', date:'2026/12/18', d:'管理者設定調整：(1) 「改名」按鈕改成「編輯」；(2) 機台異常類型的「編輯」可以同時修改名稱與「需填產地／需填原因／只填料號」；(3) 耗材分頁底下的「自訂欄位」區塊移除（統一到管理者設定管理）。只改網頁，後端不用重新部署'},
   {v:'v26.0', date:'2026/12/18', d:'「管理者設定」新增四個選項管理區（後端 .gs 有異動，需要重新部署）：(1) 支援紀錄選項：工作事項、支援人員可新增、改名、刪除，改名時可勾選「同時更新舊紀錄」；(2) 每日目標箱數：四台機台各自設定，看板上方「今日箱數／目標」與達成率會跟著算；(3) 耗材自訂欄位：新增、改名、刪除，改名前會跳出確認視窗；(4) 機台異常類型：新增、改名（可同步舊紀錄）、刪除，新增時可選要填產地／原因／只填料號，異常表單、快速記錄按鈕、待補明細、統計圖表與匯出都會自動跟著變。上線順序：先部署新後端、再上傳新網頁'},
