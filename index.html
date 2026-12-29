@@ -1276,7 +1276,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.4</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.5</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -3274,21 +3274,14 @@ function sanityMs(str){
 function sanityIsNoop(r){ return String(r.customer || '').indexOf('（無作業）') === 0; }
 // 先把整份歷史整理好（每台機台的作業區間、平均速度），逐筆檢查時才不用每次重算
 function buildSanityCtx(){
-  const byMachine = {}, rates = {};
+  const byMachine = {};
   completedLog.forEach(r => {
     if(sanityIsNoop(r)) return;
     const a = sanityMs(r.startTime), b = sanityMs(r.actualEnd);
     if(a === null || b === null || b < a) return;
     (byMachine[r.machine] = byMachine[r.machine] || []).push({row:r._row, a, b, customer:r.customer, jobId:r.jobId});
-    const hrs = (b - a) / 3600000, day = parseFloat(r.dayBoxes);
-    if(hrs >= 0.5 && hrs <= 12 && day > 0) (rates[r.machine] = rates[r.machine] || []).push(day / hrs);
   });
-  const median = {};
-  Object.keys(rates).forEach(k => {
-    const arr = rates[k].sort((x, y) => x - y);
-    if(arr.length >= 8) median[k] = arr[Math.floor(arr.length / 2)];
-  });
-  return {byMachine, median};
+  return {byMachine};
 }
 function logSanityIssues(rec, ctx){
   const out = [];
@@ -3304,11 +3297,6 @@ function logSanityIssues(rec, ctx){
     const list = (ctx.byMachine[rec.machine] || []);
     const hit = list.find(x => x.row !== rec._row && !(x.a === a && x.b === b) && a < x.b - 60000 && x.a < b - 60000);
     if(hit) out.push({key:'startTime', level:'hard', key2:'actualEnd', msg:`和同一台機台另一筆「${hit.customer}」的作業時間重疊`});
-    const med = ctx.median[rec.machine];
-    if(med && hrs >= 0.25 && day > 0){
-      const expect = med * hrs;
-      if(day > expect * 2.5 + 5) out.push({key:'dayBoxes', level:'soft', msg:`當日箱數 ${day} 箱，比這台機台平常這段時間的量（約 ${Math.round(expect)} 箱）多很多`});
-    }
   }
   if(a !== null){
     const ref = rec.loggedAt ? new Date(rec.loggedAt).getTime() : Date.now();
@@ -4786,7 +4774,8 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
-  {v:'v26.4', date:'2026/12/28', d:'產能紀錄加上「資料合理性」提醒：(1) 儲存前（記錄今日進度、確定完成、記錄分頁編輯、簡化版編輯）如果完成箱數大於總箱數、當日箱數大於完成箱數、作業時間超過 12 小時、時間太短卻做很多箱、和同機台另一筆時間重疊、開始日期比今天還晚，會跳出確認視窗，可選擇「仍然儲存」；(2) 記錄分頁會用紅色斜線框標出可疑紀錄（含箱數遠超過該機台平常速度、日期和紀錄日期差 10 天以上），並在上方顯示筆數。只改網頁'},
+  {v:'v26.5', date:'2026/12/29', d:'拿掉記錄分頁「箱數遠超過該機台平常速度」的可疑標示，其他合理性檢查維持不變。只改網頁'},
+  {v:'v26.4', date:'2026/12/28', d:'產能紀錄加上「資料合理性」提醒：(1) 儲存前（記錄今日進度、確定完成、記錄分頁編輯、簡化版編輯）如果完成箱數大於總箱數、當日箱數大於完成箱數、作業時間超過 12 小時、時間太短卻做很多箱、和同機台另一筆時間重疊、開始日期比今天還晚，會跳出確認視窗，可選擇「仍然儲存」；(2) 記錄分頁會用紅色斜線框標出可疑紀錄（含日期和紀錄日期差 10 天以上），並在上方顯示筆數。只改網頁'},
   {v:'v26.3', date:'2026/12/28', d:'記錄分頁的「機台異常記錄」「機台掃碼異常記錄」會標出還沒補的欄位：漏填的格子顯示黃色「待補」，整列加淡黃底，表格上方顯示「有 N 筆紀錄還有欄位沒補」。規則與異常分頁的「待補明細」相同（含管理者設定裡改過的異常類型規則）。只改網頁'},
   {v:'v26.2', date:'2026/12/18', d:'修正手機版「管理者設定」：清單改成可換行的列，不會再把視窗撐寬、左右晃動；新增欄位的輸入框加寬。只改網頁'},
   {v:'v26.1', date:'2026/12/18', d:'管理者設定調整：(1) 「改名」按鈕改成「編輯」；(2) 機台異常類型的「編輯」可以同時修改名稱與「需填產地／需填原因／只填料號」；(3) 耗材分頁底下的「自訂欄位」區塊移除（統一到管理者設定管理）。只改網頁，後端不用重新部署'},
