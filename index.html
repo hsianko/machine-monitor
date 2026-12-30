@@ -631,6 +631,26 @@
     background:var(--bg-field); border:1px solid var(--border-strong); color:var(--text-primary);
     font-family:var(--font-mono); font-size:12.5px; padding:7px 10px; border-radius:6px; min-width:180px;
   }
+  /* 記錄分頁「編輯」彈出視窗 */
+  .rec-edit-modal{max-width:640px; max-height:90vh;}
+  .rec-edit-modal .vtitle small{display:block; font-weight:500; font-size:12px; color:var(--text-muted); margin-top:2px;}
+  .rec-card{border:2px solid var(--border-strong); border-radius:14px; background:var(--bg-page); padding:14px;}
+  .rec-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px 14px;}
+  .rec-f{display:flex; flex-direction:column; gap:3px; min-width:0;}
+  .rec-f.wide{grid-column:1 / -1;}
+  .rec-lab{font-size:12px; color:var(--text-muted);}
+  .rec-f input[type="text"], .rec-f input[type="date"], .rec-f select{width:100%; min-width:0; padding:8px 10px; font-size:15px; box-sizing:border-box;}
+  .rec-f .edit-datetime{display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center;}
+  .rec-f .edit-datetime input[type="date"]{min-width:0; width:100%;}
+  .rec-f .edit-datetime .time-input-wrap{display:flex; gap:4px; width:auto;}
+  .rec-f .edit-datetime .time-input{width:78px; min-width:0; flex:none; padding:8px 6px; text-align:center;}
+  .rec-edit-foot{display:flex; gap:10px; justify-content:flex-end; padding:12px 20px; border-top:1px solid var(--border);}
+  @media (max-width:560px){
+    .rec-f.mw{grid-column:1 / -1;}
+    .rec-f input[type="date"]{font-size:14px; padding:8px 6px;}
+    .rec-edit-foot .date-tab{flex:1; text-align:center;}
+    .rec-edit-modal{max-height:92vh;}
+  }
   /* 管理者設定的清單：窄螢幕改成可換行的列，避免整個視窗被撐寬、左右晃動 */
   #admin-overlay .version-modal-body{overflow-x:hidden;}
   .adm-tbl, .adm-tbl tbody{display:block; width:100%;}
@@ -1276,7 +1296,7 @@ input, button, select, textarea{font-family:var(--font-ui);}
 
 <div class="wrap">
   <div class="topbar">
-    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.5</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
+    <h1>產線即時監看板 <button class="version-badge" id="version-badge">v26.6</button><button class="theme-toggle" id="theme-toggle" type="button" aria-label="切換深色／淺色" title="切換深色／淺色"><span class="tt-moon"><svg class="ico ico-moon" aria-hidden="true"><use href="#i-moon"/></svg></span><span class="tt-sun"><svg class="ico ico-sun" aria-hidden="true"><use href="#i-sun"/></svg></span></button><button class="help-btn" id="help-btn" type="button" aria-label="填寫說明" title="填寫說明" style="display:none">?</button></h1>
     <div class="topbar-right">
       <button class="export-btn" id="settings-btn">設定 API 網址</button>
       <button class="export-btn" id="admin-btn">管理者設定</button>
@@ -1849,6 +1869,20 @@ input, button, select, textarea{font-family:var(--font-ui);}
         <div class="admin-section-title">已產生的連結 <button class="kbtn" id="admin-key-purge" type="button" style="margin-left:8px;font-weight:400;">清除已過期／已作廢的連結</button></div>
         <div id="admin-key-list"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="rec-edit-overlay" style="z-index:330;">
+  <div class="version-modal rec-edit-modal">
+    <div class="version-modal-head">
+      <span class="vtitle" id="rec-edit-title"></span>
+      <button class="modal-close-x" id="rec-edit-x" type="button">✕</button>
+    </div>
+    <div class="version-modal-body" id="rec-edit-body"></div>
+    <div class="rec-edit-foot">
+      <button class="date-tab" id="rec-edit-cancel" type="button">取消</button>
+      <button class="date-tab active" id="rec-edit-save" type="button">儲存</button>
     </div>
   </div>
 </div>
@@ -4081,8 +4115,18 @@ function invalidTimeInRow(tr){
   return bad;
 }
 
-function fieldControlHtml(cfg, key, value){
+function fieldControlHtml(cfg, key, value, modal){
   const ft = cfg.fieldTypes[key];
+  if(modal && ft && (ft.type === 'datetime' || ft.type === 'date')){
+    // 彈出視窗專用：日期用原生日期選擇器（一格），時間另外一格
+    const p = ft.type === 'date' ? parseDateOnly(value) : parseComposite(value);
+    const pad = n => String(n).padStart(2,'0');
+    const iso = (p.year && p.month && p.day) ? `${p.year}-${pad(p.month)}-${pad(p.day)}` : '';
+    return `<div class="edit-datetime rec-dt" data-edit-key="${key}">
+      <input type="date" data-edit-part="date" value="${iso}">
+      ${ft.type === 'datetime' ? timeInputHtml("data-edit-part","time",p.time) : ''}
+    </div>`;
+  }
   if(ft && ft.type === 'select'){
     const optionList = typeof ft.options === 'function' ? ft.options() : ft.options;
     const opts = optionList.map(o => `<option value="${escapeHtml(o)}"${String(o)===String(value)?' selected':''}>${escapeHtml(o)}</option>`).join('');
@@ -4305,22 +4349,54 @@ function renderRecordsSwitch(){
   wrap.innerHTML = items.map(it => `<button class="date-tab${currentLogView===it.view?' active':''}" data-view="${it.view}">${it.label}</button>`).join('');
 }
 
+// 記錄分頁的「編輯」：跳出浮動視窗，欄位排成卡片（不再把表格那一列拉長）
+let recEdit = null;   // {view, row}：正在編輯的是哪一筆（存資料本身，不是列位置，背景更新資料也不會改到別筆）
+const REC_WIDE_KEYS = {remark:1, '備註':1, '原因':1};
 function renderEditRow(view, idx){
-  editingIdx = idx;
   const cfg = VIEW_CONFIG[view];
   const r = currentViewRows[idx];
-  const tr = document.querySelector(`#viewer-body tr[data-idx="${idx}"]`);
-  if(!tr) return;
-  const cellsHtml = cfg.keys.map(k => `<td>${fieldControlHtml(cfg, k, r[k])}</td>`).join('');
-  tr.innerHTML = `${cellsHtml}<td><button data-act="save" data-idx="${idx}">儲存</button> <button data-act="cancel" data-idx="${idx}">取消</button></td>`;
+  if(!r) return;
+  recEdit = {view, row:r};
+  const labelOf = (k, i) => {
+    if(view === 'log' && k === 'startTime') return '開始作業時間';
+    if(view === 'log' && k === 'actualEnd') return '實際結束時間';
+    if(view === 'log' && k === 'pct') return '完成率（自動，%）';
+    const h = cfg.headers[i] || k;
+    return cfg.fieldTypes[k] && cfg.fieldTypes[k].type === 'auto' && h.indexOf('自動') < 0 ? h + '（自動）' : h;
+  };
+  const fields = cfg.keys.map((k, i) => {
+    const ft = cfg.fieldTypes[k];
+    const wide = (ft && ft.type === 'datetime') || REC_WIDE_KEYS[k];
+    const mw = wide || (ft && (ft.type === 'select' || ft.type === 'date')) || k === 'customer' || k === '客戶名稱';
+    return `<div class="rec-f${wide ? ' wide' : ''}${mw ? ' mw' : ''}"><span class="rec-lab">${escapeHtml(labelOf(k, i))}</span>${fieldControlHtml(cfg, k, r[k], true)}</div>`;
+  }).join('');
+  const sub = [r.machine || r['機台'], recordDateStr({dateKey:cfg.groupDateKey || cfg.dateKey || 'loggedAt'}, r)].filter(Boolean).join('・');
+  document.getElementById('rec-edit-title').innerHTML = `編輯紀錄<small>${escapeHtml(cfg.title)}${sub ? '・' + escapeHtml(sub) : ''}</small>`;
+  document.getElementById('rec-edit-body').innerHTML = `<div class="rec-card"><div class="rec-grid">${fields}</div></div><div class="admin-hint" style="margin-top:8px;">時間可直接輸入 1700。夜班跨到隔天時，把結束日期改成隔天即可。</div>`;
+  const sv = document.getElementById('rec-edit-save'), cn = document.getElementById('rec-edit-cancel');
+  sv.disabled = false; sv.textContent = '儲存'; cn.disabled = false;
+  document.getElementById('rec-edit-overlay').classList.add('open');
 }
+function closeRecEdit(){
+  document.getElementById('rec-edit-overlay').classList.remove('open');
+  recEdit = null;
+}
+document.getElementById('rec-edit-x').addEventListener('click', closeRecEdit);
+document.getElementById('rec-edit-cancel').addEventListener('click', closeRecEdit);
+document.getElementById('rec-edit-save').addEventListener('click', () => { if(recEdit) handleSaveEdit(recEdit.view, recEdit.row); });
 
 function collectEditValues(cfg, r, tr){
   const newValues = Object.assign({}, r);
   tr.querySelectorAll('[data-edit-key]').forEach(el => {
     const key = el.dataset.editKey;
     const parts = el.querySelectorAll('[data-edit-part]');
-    if(parts.length){
+    if(parts.length && el.querySelector('[data-edit-part="date"]')){
+      const dm = String(el.querySelector('[data-edit-part="date"]').value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const y = dm ? dm[1] : '', mo = dm ? String(+dm[2]) : '', d = dm ? String(+dm[3]) : '';
+      const tEl = el.querySelector('[data-edit-part="time"]');
+      const ft = cfg.fieldTypes[key];
+      newValues[key] = (ft && ft.type === 'date') ? (dm ? buildDateOnly(y, mo, d) : '') : buildComposite(y, mo, d, tEl ? (normalizeTime(tEl.value) || '') : '');
+    } else if(parts.length){
       const get = p => { const found = el.querySelector(`[data-edit-part="${p}"]`); return found ? (p === 'time' ? (normalizeTime(found.value) || '') : found.value) : ''; };
       const ft = cfg.fieldTypes[key];
       newValues[key] = (ft && ft.type === 'date')
@@ -4355,31 +4431,29 @@ function applyAutoFields(view, v){
 }
 
 // 編輯中即時預覽自動欄位（時間打到一半算不出來就先保持原樣）
-document.getElementById('viewer-body').addEventListener('input', onEditRowChange);
-document.getElementById('viewer-body').addEventListener('change', onEditRowChange);
+document.getElementById('rec-edit-body').addEventListener('input', onEditRowChange);
+document.getElementById('rec-edit-body').addEventListener('change', onEditRowChange);
 function onEditRowChange(e){
-  if(editingIdx === null || (currentLogView !== 'support' && currentLogView !== 'log')) return;
-  const tr = e.target.closest('tr[data-idx]'); if(!tr) return;
-  const cfg = VIEW_CONFIG[currentLogView], r = currentViewRows[editingIdx];
-  if(!r) return;
-  const v = collectEditValues(cfg, r, tr);
-  if(applyAutoFields(currentLogView, v) !== '') return;
+  if(!recEdit || (recEdit.view !== 'support' && recEdit.view !== 'log')) return;
+  const box = document.getElementById('rec-edit-body');
+  const cfg = VIEW_CONFIG[recEdit.view], r = recEdit.row;
+  const v = collectEditValues(cfg, r, box);
+  if(applyAutoFields(recEdit.view, v) !== '') return;
   Object.keys(cfg.fieldTypes).forEach(k => {
     if(cfg.fieldTypes[k].type !== 'auto') return;
-    const el = tr.querySelector(`[data-edit-key="${k}"]`);
+    const el = box.querySelector(`[data-edit-key="${k}"]`);
     if(el) el.value = v[k] == null ? '' : v[k];
   });
 }
 
-async function handleSaveEdit(view, idx){
+async function handleSaveEdit(view, r){
   const cfg = VIEW_CONFIG[view];
-  const r = currentViewRows[idx];
-  const tr = document.querySelector(`#viewer-body tr[data-idx="${idx}"]`);
-  if(!tr) return;
+  const tr = document.getElementById('rec-edit-body');
   const newValues = collectEditValues(cfg, r, tr);
   if(invalidTimeInRow(tr)){ alert('時間格式不正確，請輸入例如 0935（24 小時制）。'); return; }
   const autoErr = applyAutoFields(view, newValues);
   if(autoErr){ alert(autoErr); return; }
+  if(view === 'log' && timeErrorKeys('log', newValues).length){ alert('結束時間早於開始時間，請再確認。\n\n如果是夜班跨到隔天，請把「實際結束時間」的日期改成隔天。'); return; }
   if(!API_URL){ alert('尚未設定 API 網址，無法儲存修改。'); return; }
   if(view === 'log' && confirmLogSanity(Object.assign({}, newValues, {_row:r._row, loggedAt:r.loggedAt}))) return;
 
@@ -4395,8 +4469,8 @@ async function handleSaveEdit(view, idx){
 
   // 只是讓使用者知道「現在正在存」，避免網路比較慢時誤以為沒反應；
   // 這裡儲存的是覆蓋同一列，就算真的按兩次也不會變成重複資料，不用像卡片那邊額外做鎖定。
-  const saveBtn = tr.querySelector('[data-act="save"]');
-  const cancelBtn = tr.querySelector('[data-act="cancel"]');
+  const saveBtn = document.getElementById('rec-edit-save');
+  const cancelBtn = document.getElementById('rec-edit-cancel');
   const originalText = saveBtn ? saveBtn.textContent : '';
   if(saveBtn){ saveBtn.disabled = true; saveBtn.textContent = '儲存中…'; }
   if(cancelBtn){ cancelBtn.disabled = true; }
@@ -4404,6 +4478,7 @@ async function handleSaveEdit(view, idx){
   try{
     await apiPost({action:'updateRow', sheet:cfg.sheet, row:r._row, data: cfg.toApi(newValues)});
     await loadState();
+    closeRecEdit();
     renderViewer(view, false, true);
     showSaveSuccess('修改已儲存。');
   }catch(err){
@@ -4567,7 +4642,6 @@ document.getElementById('viewer-body').addEventListener('click', (e) => {
   const act = btn.dataset.act;
   if(act === 'edit') renderEditRow(currentLogView, idx);
   else if(act === 'cancel') renderViewer(currentLogView, false, true);
-  else if(act === 'save') handleSaveEdit(currentLogView, idx);
   else if(act === 'del') handleDelete(currentLogView, idx);
 });
 
@@ -4774,6 +4848,7 @@ document.getElementById('notes-panel').addEventListener('click', (e) => {
 
 // ---------- 版本紀錄 ----------
 const VERSION_LOG = [
+  {v:'v26.6', date:'2026/12/30', d:'記錄分頁（產能、異常、掃碼異常、支援、耗材盤點）的「編輯」改成跳出浮動視窗，欄位排成卡片，不再把表格那一列拉長；日期改用日期選擇器、時間獨立一格（可直接輸入 1700）；夜班跨日只要把結束日期改成隔天。產能記錄儲存時若結束早於開始會擋下並提醒。只改網頁'},
   {v:'v26.5', date:'2026/12/29', d:'拿掉記錄分頁「箱數遠超過該機台平常速度」的可疑標示，其他合理性檢查維持不變。只改網頁'},
   {v:'v26.4', date:'2026/12/28', d:'產能紀錄加上「資料合理性」提醒：(1) 儲存前（記錄今日進度、確定完成、記錄分頁編輯、簡化版編輯）如果完成箱數大於總箱數、當日箱數大於完成箱數、作業時間超過 12 小時、時間太短卻做很多箱、和同機台另一筆時間重疊、開始日期比今天還晚，會跳出確認視窗，可選擇「仍然儲存」；(2) 記錄分頁會用紅色斜線框標出可疑紀錄（含日期和紀錄日期差 10 天以上），並在上方顯示筆數。只改網頁'},
   {v:'v26.3', date:'2026/12/28', d:'記錄分頁的「機台異常記錄」「機台掃碼異常記錄」會標出還沒補的欄位：漏填的格子顯示黃色「待補」，整列加淡黃底，表格上方顯示「有 N 筆紀錄還有欄位沒補」。規則與異常分頁的「待補明細」相同（含管理者設定裡改過的異常類型規則）。只改網頁'},
